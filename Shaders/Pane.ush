@@ -1,0 +1,26 @@
+// Szyby w Neonie, przez które widać wnętrze: stojące auta i witryny. Krople stoją na pochyłych szybach, a po pionowych spływają strużkami.
+#pragma once
+#define DAX_NT 6
+#define DAX_NS 4
+#define DAX_NH 1
+#define DAX_WET 0.0
+#define DAX_SUN float3(0, 1, 0)
+#define DAX_ZO 0
+#include "/DriftApex/Dax.ush"
+#include "/DriftApex/Detail.ush"
+#include "/DriftApex/Facade.ush"
+#include "/DriftApex/Muck.ush"
+#define uNight 1
+#define uTime View.GameTime
+#include "/DriftApex/City.ush"
+namespace Dax {
+float3 PaneShade(Texture2D NoiseIn, Texture2D SignIn, float3 WP, float3 Nu, float3 Cam, float Time, out float3 OutN, out float Rough, out float Alpha, out float3 Glow)
+{
+	tNoise = NoiseIn; const float3 P = FromUE(WP) * .01, V = normalize(FromUE(Cam - WP)); float3 N = normalize(FromUE(Nu)); if (dot(N, V) < 0) N = -N; const float3 a = abs(N), T = normalize(cross(float3(0, 1, 0), N) + float3(1e-4, 0, 0)), B = cross(N, T); const float2 q = a.y > .8 ? P.xz : float2(dot(P, T), dot(P, B)); const float aw = clamp(length(fwidth(P)) * .62, .0002, .02);
+	const float shopK = step(a.y, .02), n1 = TX(tNoise, q * .9).r, n2 = TX(tNoise, q * float2(7, 1.1)).g; float3 c = float3(.0022, .0028, .0030); Rough = .035; Alpha = lerp(.34, .10, shopK) + .45 * pow(1 - saturate(dot(N, V)), 4);
+	const float film = saturate(smoothstep(.48, .80, n1 * .6 + n2 * .5)) * lerp(.22, .07, shopK); c = lerp(c, .10, film); Alpha = lerp(Alpha, 1, film * .5); Rough = lerp(Rough, .5, film);
+	const float3 b = Beads(q, N.y, aw, Time, lerp(1, .45, shopK)); N = normalize(N + (T * b.x + B * b.y) * .75 * b.z); c += .035 * b.z; Alpha = saturate(Alpha + .12 * b.z); // przód ulicy odbity w szybie: silnik nie liczy odbić dla przezroczystych siatek, a gołe szkło wyglądało jak brak szyby
+	{ const float3 L = reflect(-V, N); const float F = .045 + .955 * pow(1 - saturate(dot(N, V)), 5); Glow = Street(SignIn, P, N, L) * F * (1 - film * .7) * 1.5; }
+	OutN = ToUE(N); return c;
+}
+}

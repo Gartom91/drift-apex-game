@@ -1,0 +1,29 @@
+// Tunel pod ulicą w Neonie: emaliowane płyty, chodnik i sucha jezdnia pod dachem. Dołączane tylko do budynków i drogi tego klimatu.
+#pragma once
+namespace Dax {
+/** Emaliowane płyty w tunelu, 1,5 na 1,09 m: każda minimalnie inaczej ustawiona, więc odbicia lamp łamią się na łączeniach. q.y od jezdni; brud liczy się po barwie płyty, dlatego dzielimy przez VC. */
+void Enamel(Texture2D G, float2 q, float3 VC, inout float3 c, inout float r, inout float2 nv)
+{
+	const float2 sz = float2(1.5, 1.09), g = (q - float2(0, 1.12)) / sz, i = floor(g), f = (frac(g) - .5) * sz; const float px = Px(q), h0 = dh(dot(i, float2(1.7, 9.3)) + 3.1), h1 = dh(dot(i, float2(5.3, 2.9)) + 1.7); const float2 e = sz * .5 - abs(f);
+	const float n1 = TX(tNoise, q * float2(.05, .11)).r, n2 = TX(tNoise, q * .37).g, n3 = TX(tNoise, q * float2(2.6, .16) + .3).b, n4 = TX(tNoise, q * 1.9).r; float3 k = (.93 + .10 * h0) * (h1 > .94 ? float3(.80, .84, .90) : float3(1, 1, 1)); r = .13 + .10 * n2; nv = (float2(h0, h1) - .5) * .030 + (float2(n1, n2) - .5) * .020;
+	// zagięta krawędź płyty, szczelina i nity
+	const float jn = smoothstep(.006 + px, .0025, min(e.x, e.y)), rim = smoothstep(.022, .008, min(e.x, e.y)) * (1 - jn); nv += (e.x < e.y ? float2(sign(f.x), 0) : float2(0, sign(f.y))) * rim * .35; const float2 b = abs(abs(f) - (sz * .5 - .07)); const float nt = smoothstep(.013 + px, .010, length(b)); nv += (abs(f) - (sz * .5 - .07)) * sign(f) / .013 * nt * .6;
+	// film z jezdni: gęsty przy barierze, wyżej smugi po myciu i sadza pod oprawami
+	const float low = smoothstep(2.5, 1.15, q.y + (n1 - .5) * .9), film = saturate(low * (.35 + .8 * n2) + .16 * n1), run = smoothstep(.52, .74, n3 * .7 + n2 * .3) * smoothstep(1.1, 2.4, q.y), soot = smoothstep(2.6, 3.7, q.y) * (.25 + .5 * n1); const float dirt = saturate(film * .62 + run * .34 + soot * .30 + smoothstep(.030, .004, e.y) * .30);
+	k = lerp(k, float3(.105, .092, .074) * (.7 + .6 * n4) / max(VC, .06), dirt * .72); r = lerp(r, .62, dirt); const float sc = smoothstep(.70, .76, TX(tNoise, q * float2(.31, 7.3)).b) * smoothstep(1.9, 1.2, q.y); k = lerp(k, float3(.06, .058, .056) / max(VC, .06), sc * .55); r = lerp(r, .5, sc);
+	const float ru = nt * step(.72, h0) + step(.72, h0) * smoothstep(.010, .002, abs(b.x)) * smoothstep(.34, 0, abs(frac(g.y) * sz.y - .07)) * .4; k = lerp(k, float3(.20, .075, .025) / max(VC, .06), saturate(ru) * .55); k *= 1 - .88 * jn; k *= lerp(1, .5, nt * .4); c = k;
+}
+/** Chodnik z płyt betonowych 50 × 50 cm z krawężnikiem przy brzegu, mokry od deszczu. q.x wzdłuż drogi, q.y w poprzek. */
+void Paving(Texture2D C, Texture2D Cn, Texture2D G, float2 q, float3 VC, inout float3 c, inout float r, inout float2 nv)
+{
+	/* ciemny kolor oznacza uliczkę: drobna kostka i stojąca woda */ const float al = step(VC.x, .2); const float2 sz = lerp(float2(.5, .5), float2(.105, .21), al); const float row = floor(q.y / sz.y), px = Px(q); const float2 g = float2(q.x / sz.x + (al > .5 ? .5 * frac(row * .5) * 2 : frac(row * .5) * 1.), q.y / sz.y), i = floor(g), f = (frac(g) - .5) * sz, e = sz * .5 - abs(f); const float h0 = dh(dot(i, float2(3.7, 8.1)) + .7), h1 = dh(dot(i, float2(1.9, 4.3)) + 5.1), n1 = TX(tNoise, q * .07).r, n2 = TX(tNoise, q * .31).g, n3 = TX(tNoise, q * 1.7).b; const float2 u = q / 1.7 + float2(h0, h1) * 7; const float2 dx = dFdx(q) / 1.7, dy = dFdy(q) / 1.7; const float4 a = TXG(C, u, dx, dy), n = TXG(Cn, u, dx, dy), gr = TX(G, q * 2);
+	float3 k = a.rgb * a.rgb * 3.0 * (.72 + .45 * h0) * (.75 + .45 * n1) * lerp(1, .75 + .45 * gr.b, smoothstep(.006, .0012, px)); nv = dn(n) * 1.1 + (float2(h1, h0) - .5) * .05; const float jn = smoothstep(.007 + px, .002, min(e.x, e.y)), rim = smoothstep(.020, .006, min(e.x, e.y)) * (1 - jn); nv += (e.x < e.y ? float2(sign(f.x), 0) : float2(0, sign(f.y))) * rim * .45; k *= 1 - .65 * jn;
+	const float gum = smoothstep(.022, .016, length(frac(q * 1.3 + h1 * 0) - .5 - (float2(dh(dot(floor(q * 1.3), float2(7.1, 3.3))), dh(dot(floor(q * 1.3), float2(2.3, 9.7)))) - .5) * .8)) * step(.55, dh(dot(floor(q * 1.3), float2(4.4, 6.1)))); k *= 1 - .45 * gum; k = lerp(k, float3(.030, .036, .014), smoothstep(.60, .76, n2 * .55 + n3 * .25 + .25 * jn) * .5);
+	const float wet = max(al, smoothstep(.30, .55, n1 * .6 + n2 * .4)), pd = smoothstep(lerp(.60, .46, al), lerp(.66, .54, al), n1 * .62 + n2 * .30 + .10 * jn); k *= lerp(.72, .48, wet); r = lerp(lerp(n.b * .8 + .15, .30, .5 + .4 * wet), .04, pd); nv *= 1 - .92 * pd; c = k;
+}
+/** Wilgoć jezdni przy tunelu: v to 1 na deszczu i 0 pod dachem; granica jest postrzępiona, a w śladach kół woda sięga dalej. R: w poprzek, wzdłuż, połowa szerokości. */
+float Damp(float v, float4 R)
+{
+	if (v > .998) { DAX_SKIP(3, 0) return 1; } const float a = TX(tNoise, float2(R.x * .21, R.y * .013)).g, b = TX(tNoise, float2(R.x * .9, R.y * .05)).b, k = TX(tNoise, float2(R.x * .06, R.y * .06) + .4).r, tr = smoothstep(.62, .20, abs(abs(abs(R.x) - R.z * .5) - .78)); const float e = saturate(v + ((a - .5) * 1.1 + (b - .5) * .5 + (k - .5) * .7 + tr * .26) * smoothstep(0, .22, v) * smoothstep(1, .7, v)); return smoothstep(.08, .92, e);
+}
+}

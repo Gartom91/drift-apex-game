@@ -1,0 +1,57 @@
+// Jedyne miejsce zależne od wersji silnika: położenie piksela i kamery w świecie (cm) jako zwykłe float3.
+#pragma once
+#if defined(RAYHITGROUPSHADER) && RAYHITGROUPSHADER && defined(USE_ANALYTIC_DERIVATIVES) && USE_ANALYTIC_DERIVATIVES
+#define DAX_RT 1
+#else
+#define DAX_RT 0
+#endif
+#ifndef DAX_NT
+#define DAX_NT 32
+#define DAX_NS 16
+#define DAX_NH 12
+#endif
+#ifndef DAX_FINE // z ilu cm widać jeszcze drobne wypukłości; góry i ściany skalne mają je zawsze
+#define DAX_FINE 1e9
+#endif
+#if DAX_RT
+// Śledzenie ścieżek: karta nie zna tu różnic między sąsiednimi pikselami, a materiały liczą z nich ostrość obrazów i wypukłości.
+// Materiał trafiony wprost z kamery liczy się więc kilka razy: 1, 2 i 3 to same współrzędne w pikselu obok, niżej i tutaj (bez czytania obrazów), 4 i 5 to wysokości obok i niżej, 0 to właściwy wynik.
+namespace DaxRt {
+static int Pass = 0, N = 0, M = 0; static float Fine = 1; /* 0: za daleko, by było widać drobne wypukłości, więc ich przebiegi 4 i 5 kończą się od razu */ static bool bNear = false; static float3 Op = 0, Px = 0, Py = 0; static int K = 0; static float4 S[DAX_NS], T[DAX_NT]; static float H[DAX_NH]; /* rozmiary na początku pliku materiału, wpisuje je Tools/miejsca-rt.mjs */
+bool Idle() { return Pass >= 1 && Pass <= 3; }
+void Go(int P) { Pass = P; N = M = K = 0; Op = P == 1 || P == 4 ? Px : P == 2 || P == 5 ? Py : float3(0, 0, 0); }
+/** Różnica współrzędnej względem piksela obok (a = 0) albo niżej (a = 1). */
+float4 Der(float4 v, int a) { const int i = min(N, DAX_NS - 1); N++; if (Pass == 1 + a) S[i] = v; if (Pass == 3) S[i] -= v; if (!bNear || Idle()) return 0; return S[i]; }
+/** Obie różnice naraz dla współrzędnej obrazu: jedno miejsce na odczyt, bo dalekie góry i budynki czytają ich ponad sześćdziesiąt. */
+void Two(float2 v, out float2 dx, out float2 dy) { const int i = min(K, DAX_NT - 1); K++; dx = dy = 0; if (Pass == 1) T[i] = float4(v, 0, 0); if (Pass == 2) T[i].zw = v; if (Pass == 3) T[i] -= v.xyxy; if (!bNear || Idle()) return; dx = T[i].xy; dy = T[i].zw; }
+float Der(float v, int a) { return Der(float4(v, 0, 0, 0), a).x; } float2 Der(float2 v, int a) { return Der(float4(v, 0, 0), a).xy; } float3 Der(float3 v, int a) { return Der(float4(v, 0), a).xyz; }
+/** To samo dla wysokości, która wynika już z obrazów. */
+float High(float v, int a) { const int i = min(M, DAX_NH - 1); M++; if (Pass == 4 + a) H[i] = v; if (!bNear || Pass || Fine <= 0) return 0; return (H[i] - v) * Fine; }
+bool Start(float3 Nw)
+{
+	const float3 V = WorldRayDirection(), O = TranslatedWorldRayOrigin() - View.TranslatedWorldCameraOrigin; bNear = dot(O, O) < 2500; if (!bNear) return false; const float t = RayTCurrent(); Fine = saturate(3 - t * 3 / DAX_FINE); const float nv = dot(Nw, V), k = t * dot(V, View.ViewForward) * 2 * View.ViewSizeAndInvSize.z / View.ViewToClip[0][0]; const float q = 1 / (abs(nv) < .04 ? (nv < 0 ? -.04 : .04) : nv);
+	const float3 R = View.ViewRight, D = -View.ViewUp; Px = (R - V * dot(Nw, R) * q) * k; Py = (D - V * dot(Nw, D) * q) * k; return true;
+}
+/** Ostrość obrazów czytanych zwykłą funkcją silnika; Dens: ile razy obraz mieści się na centymetrze. Dalsze odbicia czytają obraz mniej ostry. */
+void Cone(float Dens) { const float3 O = TranslatedWorldRayOrigin() - View.TranslatedWorldCameraOrigin; const float w = RayTCurrent() * 2 * View.ViewSizeAndInvSize.z / View.ViewToClip[0][0] * Dens * (dot(O, O) < 2500 ? 1 : 64); GlobalRayCone_TexArea = max(w * w, 1e-12); }
+}
+// IDLE: liczą się same współrzędne; ONE: wystarczy uproszczona powierzchnia (współrzędne albo dalsze odbicie światła); SKIP: pominięte odczyty też zajmują swoje miejsca, inaczej następne dostałyby cudzą ostrość
+#define DAX_IDLE DaxRt::Idle()
+#define DAX_ONE (!DaxRt::bNear || DaxRt::Idle())
+#define DAX_SKIP(t, s) { DaxRt::K += t; DaxRt::N += s; }
+#define DAX_CONE(d) DaxRt::Cone(d);
+#if PATH_TRACING
+// SOFT: rozproszone światło odbite od tej powierzchni. Zlewa się z tysięcy kierunków, więc wystarcza jej średnia barwa; odbicia w szybach, lakierze i kałużach dalej widzą pełny materiał.
+// r.GeneralPurposeTweak 7 pokazuje te średnie barwy wprost, do porównania z prawdziwymi
+#define DAX_SOFT ((!DaxRt::bNear && GetPathTracingIsIndirectDiffuse()) || (DaxRt::Pass > 3 && DaxRt::Fine <= 0) || View.GeneralPurposeTweak == 7)
+#endif
+// w promieniach silnik sam odwraca normalną materiału dwustronnego
+#define DAX_FACE(f) 1
+#define DAX_WORLD (WSDemote(GetWorldPosition(Parameters)) + DaxRt::Op)
+#else
+#define DAX_CONE(d)
+#define DAX_FACE(f) f
+#define DAX_WORLD WSDemote(GetWorldPosition(Parameters))
+#endif
+#define DAX_CAMERA WSDemote(GetWorldCameraOrigin(Parameters))
+#define DAX_FLOAT(X) WSDemote(X)

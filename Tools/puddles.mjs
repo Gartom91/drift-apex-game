@@ -1,0 +1,5 @@
+// Porównuje kałuże z C++ z klasą Puddles oryginału: node Tools/puddles.mjs <folder gry>
+import fs from 'node:fs'; import { execFileSync } from 'node:child_process'; import { pathToFileURL } from 'node:url';
+const { Puddles } = await import(pathToFileURL(process.argv[2] + '/src/physics/ground.js')), b = fs.readFileSync('Content/Drift/puddles.bin'); let o = 0; const map = () => { const n = b.readInt32LE(o), d = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) for (let c = 0; c < 3; c++) d[i * 4 + c] = b[o + 4 + i * 3 + c]; o += 4 + n * n * 3; return { n, d }; };
+const P = new Puddles({ noise: map(), macro: map() }, 0.82), out = execFileSync('Intermediate/Compare/compare.exe', ['-kaluze', 'Content/Drift/puddles.bin']).toString().trim().split(/\s+/).map(Number); let m = 0, wet = 0; out.forEach((v, i) => { const x = Math.sin(i * 1.7) * 900 + i * 0.13, z = Math.cos(i * 2.3) * 800, d = Math.sin(i * 0.37) * 5.4, q = P.at(x, z, d, 5); wet += q > 0.1; m = Math.max(m, Math.abs(q - v)); });
+console.log(`kałuże: ${out.length} punktów, w wodzie ${wet}, największa różnica ${m.toExponential(2)}`); process.exit(m < 1e-9 ? 0 : 1);

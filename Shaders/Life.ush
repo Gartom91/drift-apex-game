@@ -1,0 +1,77 @@
+// Zwierzęta i biegacze pustynne z Tools/life.py: ruch skrzydeł, nóg i głowy oraz barwa piór, futra i gałązek. Liczby A podaje gra (DriftLife): x faza ruchu w radianach, y siła (skrzydła, chód), z pochylenie głowy.
+#pragma once
+#define DAX_NT 1
+#define DAX_NS 1
+#define DAX_NH 1
+#include "/DriftApex/Engine.ush"
+float2 LifeTurn(float2 p, float a) { const float s = sin(a), c = cos(a); return float2(p.x * c - p.y * s, p.x * s + p.y * c); }
+/** Skrzydło: bark i nadgarstek; w dół mocno i z rozpostartymi lotkami, w górę ze złożoną dłonią. s: miejsce wzdłuż rozpiętości, -1..1. */
+float3 LifeWing(float3 p, float s, float3 A, float Root, float Wrist, float Lift)
+{
+	if (abs(s) < .001) return float3(0, 0, Lift * A.y * sin(A.x)); const float g = sign(s), up = cos(A.x), a = A.y * (.78 * sin(A.x) + .10) + (1 - A.y) * .09, b = A.y * (.55 * sin(A.x - 1.15) - .18) - (1 - A.y) * .05; float2 q = float2(abs(p.y), p.z); // siła 0: szybowanie z lekko uniesionymi skrzydłami
+	if (q.x > Wrist) { const float2 o = float2(Wrist, p.z * .3); q = o + LifeTurn(q - o, b * smoothstep(Wrist, Wrist * 1.25, abs(p.y))); q.x -= max(up, 0) * A.y * .16 * (abs(p.y) - Wrist); }
+	const float2 o = float2(Root, 0); q = o + LifeTurn(q - o, a * smoothstep(Root * .4, Root * 1.3, abs(p.y))); return float3(-p.x * .10 * A.y * max(up, 0) * abs(s), g * q.x - p.y, q.y - p.z + Lift * A.y * sin(A.x));
+}
+float3 LifeFlit(float3 p, float s, float3 A) { if (abs(s) < .001) return 0; const float a = .55 + .85 * sin(A.x) * A.y; const float2 q = LifeTurn(float2(abs(p.y), p.z), a); return float3(0, sign(s) * q.x - p.y, q.y - p.z); }
+/** Czworonóg wysokości ok. 1,2 m; mniejszy powstaje ze skali. part: 1–4 nogi (lewa i prawa przednia, lewa i prawa tylna), 5 szyja, 6 ogon. A.y: 0 stoi, 0,35 idzie, 1 galopuje. */
+float3 LifeBeast(float3 p, float part, float w, float3 A, float Doe)
+{
+	float3 q = p; const float3 Raw = p; if (w > 1.5) { w = 1; if (Doe > .5) q = p = float3(66, 0, 121); } // łania nie ma poroża
+	 const int k = int(part + .5); const float g = saturate(A.y), run = smoothstep(.45, .8, g), ph = A.x;
+	if (k >= 1 && k <= 4)
+	{
+		const bool front = k < 3; const float walk[4] = {0, .5, .75, .25}, gal[4] = {0, .14, .52, .64}; const float f = ph + 6.2832 * lerp(walk[k - 1], gal[k - 1], run), st = min(g * 1.7, 1); // zamach, zgięcie stawu w powietrzu, prostowanie przed oparciem
+		const float swing = st * lerp(.34, .80, run) * sin(f) + run * (front ? .12 : -.10), fly = max(0, sin(f + 1.35)), knee = st * lerp(.55, 1.35, run) * fly * fly, foot = st * lerp(.45, .95, run) * fly;
+		const float2 J3 = front ? float2(31, 9) : float2(-46, 9), J2 = front ? float2(32, 40) : float2(-50, 34), J1 = front ? float2(33, 72) : float2(-40, 72); float2 v = float2(p.x, p.z);
+		v = J3 + LifeTurn(v - J3, (front ? -1 : -1) * foot * smoothstep(12, 6, p.z)); v = J2 + LifeTurn(v - J2, (front ? -1 : 1) * -knee * -1 * smoothstep(J2.y + 4, J2.y - 4, p.z)); v = J1 + LifeTurn(v - J1, swing * w); q.x = v.x; q.z = v.y;
+	}
+	else if (k == 5) { const float2 J = float2(38, 86); const float nod = .10 * run * sin(ph + 1) + .05 * (1 - run) * g * sin(ph * 2); float2 v = J + LifeTurn(float2(p.x, p.z) - J, (-1.75 * A.z + nod - .22 * run) * w); const float2 H = J + LifeTurn(float2(61, 116) - J, (-1.75 * A.z + nod - .22 * run)); v = H + LifeTurn(v - H, .45 * A.z * smoothstep(60, 68, p.x + (p.z - 116) * .3)); q.x = v.x; q.z = v.y; }
+	else if (k == 6) { const float2 J = float2(-58, 82); const float2 v = J + LifeTurn(float2(p.x, p.z) - J, -.75 * run); q.x = v.x; q.z = v.y; }
+	const float roll = .10 * run * sin(ph + .6); const float2 t = LifeTurn(float2(q.x, q.z - 60), roll); q.x = t.x; q.z = t.y + 60 + 7 * run * sin(ph - .5) + 1.5 * (1 - run) * g * sin(ph * 2); return q - Raw;
+}
+float3 LifeNormal(Texture2D T, SamplerState S, float3 p, float3 N, float k) { const float3 a = Texture2DSample(T, S, p.xy).rgb - .5, b = Texture2DSample(T, S, p.zx + .37).rgb - .5; return normalize(N + (a + b) * k); }
+float3 LifeFeather(Texture2D T, SamplerState S, float2 Uv, float3 Lp, float3 Vc, float3 Ic, float3 N, float3 V, out float3 No, out float Ro)
+{
+	const float barb = sin(Uv.x * 160 + abs(Uv.y - .5) * 40) * .5 + .5, rows = smoothstep(.75, 1., frac(Uv.x * 5 + sin(Uv.y * 20) * .08)), n = Texture2DSample(T, S, Lp.xy * .03 + Lp.z * .02).g; float3 c = Vc * Ic * lerp(.80, 1.15, n) * (1 - .16 * barb) * (1 - .30 * rows);
+	const float dark = 1 - saturate(dot(Vc * Ic, 1) * 4), f = pow(1 - saturate(dot(N, V)), 3); c += dark * f * float3(.05, .07, .16); No = LifeNormal(T, S, Lp * .06, N, .22); Ro = lerp(.78, .40, dark); return c;
+}
+float3 LifeScale(float2 Uv, float3 Vc, float3 Ic, float s, out float Ro)
+{
+	const float a = Uv.y * 6.2832, vein = smoothstep(.90, 1., cos(a * 9)) * smoothstep(.25, .5, Uv.x), rim = smoothstep(.74, .82, Uv.x), dot_ = rim * smoothstep(.55, .75, cos(a * 11)) * smoothstep(.95, .90, Uv.x), eye = smoothstep(.16, .10, length(float2(cos(a) * Uv.x - .45, sin(a) * Uv.x - .2)));
+	float3 c = Ic * lerp(1.15, .75, Uv.x); c = lerp(c, .015, max(vein * .7, rim)); c = lerp(c, float3(.80, .78, .70), dot_ * .9); c = lerp(c, .02, eye); Ro = .7; return abs(s) < .001 ? .02 : c;
+}
+float3 LifeFur(Texture2D T, SamplerState S, float3 Lp, float3 Vc, float3 Ic, float3 N, float3 V, out float3 No, out float Ro)
+{
+	const float2 q = float2(Lp.x * .012 + Lp.z * .004, Lp.z * .05 + Lp.y * .05); const float n = Texture2DSample(T, S, q).r, m = Texture2DSample(T, S, q * 3.1 + .3).g, l = Texture2DSample(T, S, Lp.xz * .008).b; float3 c = Vc * Ic * lerp(.68, 1.22, n * .6 + m * .4) * lerp(.88, 1.10, l); c *= 1 + .55 * pow(1 - saturate(dot(N, V)), 3); No = LifeNormal(T, S, Lp * float3(.02, .07, .07), N, .40); Ro = .88; return c;
+}
+/** Zamach nogi w kroku; u: część cyklu. Stopa na ziemi (0–0,6) cofa się równo z ziemią, potem noga wraca górą. */
+float ManSwing(float u) { u = frac(u); return u < .6 ? 1 - u / .3 : -1 + 2 * smoothstep(0, 1, (u - .6) / .4); }
+float ManKnee(float u) { u = frac(u); const float a = saturate((u - .50) / .46), b = saturate(u / .26); return 1.05 * pow(max(0, sin(3.1416 * a)), 1.35) + .16 * sin(3.1416 * b); }
+float ManToe(float u) { u = frac(u); return .30 * smoothstep(.10, 0, u) + .26 * smoothstep(.90, 1, u) - .55 * smoothstep(.36, .60, u) * smoothstep(.80, .62, u); }
+/** Człowiek z Tools/ludzie.py: x przód, y lewa strona ze znakiem minus, z góra, cm. W: biodro ze znakiem strony, kolano, stopa, ramię ze znakiem strony. A.x faza, A.y siła kroku (1 marsz, 1,7 bieg), A.z zwrot tułowia. */
+float3 LifeMan(float3 p, float4 W, float3 A)
+{
+	const float3 Raw = p; const float g = saturate(A.y), run = saturate((A.y - 1) / .7), u = A.x / 6.28318, amp = g * lerp(.42, .62, run); float up = 0;
+	{ const float l = amp * ManSwing(u), r = amp * ManSwing(u + .5); up = -86 * (1 - max(cos(l) * step(frac(u), .62), cos(r) * step(frac(u + .5), .62))) + run * 5 * abs(sin(A.x)); }
+	if (abs(W.x) > .001)
+	{
+		const float v = u + (W.x > 0 ? 0 : .5), hip = amp * ManSwing(v) + .10 * run, knee = g * (ManKnee(v) * (1 + .45 * run) + .25 * run), toe = g * ManToe(v); float2 q = float2(p.x, p.z);
+		q = float2(-1, 8) + LifeTurn(q - float2(-1, 8), toe * W.z); q = float2(1.6, 44) + LifeTurn(q - float2(1.6, 44), -knee * W.y); q = float2(1, 86) + LifeTurn(q - float2(1, 86), hip * abs(W.x)); p.x = q.x; p.z = q.y;
+	}
+	if (abs(W.w) > .001) { const float a = -g * lerp(.36, .85, run) * ManSwing(u + (W.w > 0 ? 0 : .5) + .04) * abs(W.w) + run * .25 * abs(W.w); const float2 c = float2(-1.5, 126), q = c + LifeTurn(float2(p.x, p.z) - c, a); p.x = q.x; p.z = q.y; }
+	const float h = saturate((p.z - 70) / 70), tw = g * .10 * sin(A.x) * h + A.z * smoothstep(.55, 1, h), idle = 1 - g; p.xy = LifeTurn(p.xy, tw); p.x += (g * 2.5 + run * 11) * h; p.y += idle * 1.4 * sin(A.x * .13 + 1) * h; p.z += up + idle * .35 * sin(A.x * .55) * h; return p - Raw;
+}
+/** Ubrania, skóra, włosy, parasol. k: rodzaj materiału (Tools/ludzie.py), Ic: barwa płaszcza. Deszcz stoi kroplami na parasolu i przyciemnia barki. */
+float3 LifeCloth(Texture2D T, SamplerState S, float3 Lp, float k, float3 Vc, float3 Ic, float3 N, float3 V, float3 Nl, out float3 No, out float Ro, out float3 Em)
+{
+	const int K = int(k + .5); const float n = Texture2DSample(T, S, Lp.xz * .021 + Lp.y * .013).r, m = Texture2DSample(T, S, float2(Lp.x + Lp.y, Lp.z) * .11).g, rim = pow(1 - saturate(dot(N, V)), 4); float3 c = Vc; No = N; Ro = .8; Em = 0;
+	if (K == 0) { c = Vc * Ic * lerp(.80, 1.16, n) * lerp(.90, 1.08, m); const float wet = smoothstep(.15, .9, Nl.z) * smoothstep(.25, .7, n + .35); c *= 1 - .42 * wet; Ro = lerp(.80, .34, wet); c += c * rim * .8; No = LifeNormal(T, S, Lp * .07, N, .30); }
+	else if (K == 1) { c = Vc * lerp(.93, 1.06, m); c = lerp(c, c * float3(1.25, .75, .65), rim * .6); Ro = lerp(.42, .55, n); No = LifeNormal(T, S, Lp * .30, N, .07); }
+	else if (K == 2) { const float s = Texture2DSample(T, S, float2(atan2(Lp.x, Lp.y) * 3.1, Lp.z * .010)).r; c = Vc * lerp(.55, 1.7, s); Ro = lerp(.52, .32, s); No = LifeNormal(T, S, float3(Lp.xy * .5, Lp.z * .02), N, .45); }
+	else if (K == 3) { c = Vc * lerp(.85, 1.1, n); Ro = lerp(.42, .22, n); No = LifeNormal(T, S, Lp * .16, N, .10); }
+	else if (K == 4) { c = Vc * lerp(.78, 1.18, n) * lerp(.88, 1.1, m); c *= lerp(.6, 1, smoothstep(2, 34, Lp.z)); /* zmoczone nogawki */ Ro = lerp(.55, .82, smoothstep(2, 34, Lp.z)); No = LifeNormal(T, S, Lp * .09, N, .30); }
+	else if (K == 5) { Ro = .10; if (Vc.z > .8) { Em = Vc * 1.6; c = 0; } }
+	else if (K == 6) { Ro = .28; }
+	else { const float2 q = Lp.xy * .31, i = floor(q), f = frac(q) - .5; const float h = frac(sin(dot(i, float2(127.1, 311.7))) * 43758.5), d = length(f - (float2(h, frac(h * 17.3)) - .5) * .5), b = smoothstep(.10 + .13 * h, .02, d) * step(.35, h); c = Vc * lerp(.86, 1.08, n); Ro = lerp(.30, .06, b); No = normalize(N + float3(f, 0) * b * 1.6); c += .05 * b; }
+	return saturate(c);
+}

@@ -1,0 +1,86 @@
+// Powierzchnie auta z Tools/car.py. Kształt robi geometria, tu jest tylko sam materiał; rodzaj powierzchni jest w UV1.x, chropowatość w UV1.y.
+#pragma once
+#define DAX_NT 20
+#define DAX_NS 12
+#define DAX_NH 8
+#define DAX_WET 0.0
+#define DAX_SUN float3(-0.899241603, 0.325568154, -0.292181308)
+#define DAX_ZO CarA.x
+#include "/DriftApex/Dax.ush"
+#include "/DriftApex/Dent.ush"
+#include "/DriftApex/Detail.ush"
+#include "/DriftApex/Muck.ush"
+namespace Dax {
+float CarHash(float2 p) { return frac(sin(dot(p, float2(12.98, 78.2))) * 43758.5); }
+// CarA = przesunięcie środka, oś przednia i tylna, wysokość tablicy; CarB = wysokość napisu, przód, tył, pasy; CarC.x = górna krawędź czarnego progu
+/** Normalna przechylona w płaszczyźnie stycznej o d (w osiach auta). */
+float3 Tilt(float3 N, float3 AX, float3 AY, float2 d) { return normalize(N + AX * d.x + AY * d.y); }
+float3 CarShade(Texture2D NoiseIn, Texture2D Plate, Texture2D Stick, Texture2D Badge, Texture2D Gr, Texture2D Mw, float3 WP, float3 LPu, float3 Nu, float3 LNu, float2 U, float2 K, float3 Vc, float3 AXu, float3 AYu, float3 Cam, float4 Live, float4 Paint, Texture2D Dents, int DentN, float4 Brk, float4 CarA, float4 CarB, float4 CarC, float4 Dirt, float4 DirtC, float4 Air, float Time, out float3 OutN, out float Rough, out float Metal, out float3 Glow, out float Coat, out float CoatR)
+{
+	tNoise = NoiseIn; const int k = int(round(K.x)); const float3 LP = FromUE(LPu) * .01, LN0 = FromUE(LNu), AX = FromUE(AXu), AY = FromUE(AYu), P = FromUE(WP - Cam) * .01, p = float3(LP.x, k == 0 ? K.y : LP.y, LP.z - DAX_ZO); float3 LN = LN0, dO, N = normalize(FromUE(Nu)), c = Vc; float scr = 0, swirl = 0; if (DentN > 0) { DaxDent(Dents, DentN, LP, LN, dO, scr); const float3 q = LN - LN0; N = normalize(N + AX * q.x + AY * q.y + cross(AX, AY) * q.z); LN = LN0; } const float3 Ng = N; const float ax = abs(p.x), aw = clamp(length(fwidth(p)) * .62, .0002, .004); /* bez górnej granicy maski rozlewają się na skraju sylwetki */ Rough = K.y; Metal = 0; Glow = 0; Coat = 0; const float2 op = abs(LN.y) > .6 ? p.xz : p.zy;
+	if (k == 0)
+	{
+#ifdef DAX_SOFT
+		if (DAX_SOFT) { OutN = ToUE(N); Rough = .5; Metal = Paint.a * .5; CoatR = .1; return Paint.rgb; }
+#endif
+		c = Paint.rgb; Rough = .34; Coat = 1; if (CarB.w > .5 && LN.y > .35) c = lerp(.012, c, smoothstep(0, aw, abs(ax - .2) - .115)); { const float2 fl = floor(op * 620.); const float fk = CarHash(fl), pf = smoothstep(.004, .0012, aw) * Paint.a; c *= 1 + .16 * (fk - .5) * pf; Rough += (fk - .5) * .2 * pf; Metal = Paint.a; } const float4 n1 = TX(tNoise, op * float2(.9, 1.7)), n2 = TX(tNoise, op * 2.3 + .37), n3 = TX(tNoise, op * 7.9);
+		// skórka lakieru: nierówności rzędu ułamka stopnia, łamią odbicia tak jak na prawdziwym aucie
+		{ const float2 w = (TX(tNoise, op * 13.).rg - .5) * .010 + (TX(tNoise, op * 3.1).rg - .5) * .003; const float3 A = cross(N, abs(LN.y) > .6 ? AX : AY); N = normalize(N + normalize(A) * w.x + cross(N, normalize(A)) * w.y); }
+		// kurz i zacieki: dół boków, pas za kołami, tył nad dyfuzorem
+		const float low = smoothstep(.70, .20, p.y + (n1.r - .5) * .40), wheel = smoothstep(.62, .36, length(p.zy - float2(p.z > 0 ? CarA.y - .1175 : CarA.z - .1225, .30))) * step(.5, ax), tail = smoothstep(CarB.z + .18, CarB.z - .07, p.z) * smoothstep(.62, .36, p.y); const float d = saturate((low * .42 + wheel * .40 + tail * .30) * (.55 + .9 * n2.g) * lerp(1, .45 + 1.1 * TX(Gr, op * 2.).b, smoothstep(.003, .0008, aw)) + .05 * n1.g); c = lerp(c, float3(.105, .092, .074), d * .62); Rough = lerp(Rough, .82, d); Coat *= 1 - d * .85; Metal *= 1 - d; const float4 mw = TX(Mw, op * 1.7), mv = TX(Mw, op.yx * 1.1 + .3); swirl = (mw.g + mv.g) * .5 * smoothstep(.0025, .0006, aw); c *= 1 - .035 * swirl;
+		// odpryski od kamieni na nosie i progach
+		{ const float nose = smoothstep(CarB.y - .55, CarB.y, p.z) * smoothstep(.95, .35, p.y) + .6 * smoothstep(.42, .24, p.y) * step(.5, ax); const float2 q = op * 190, i = floor(q); const float cp = step(1 - .035 * nose, CarHash(i)) * smoothstep(.34, .22, length(frac(q) - .5 - .3 * (float2(CarHash(i + 3), CarHash(i + 9)) - .5))) * smoothstep(.0045, .0015, aw); c = lerp(c, .28, cp * .8); Coat *= 1 - cp; }
+		if (ax > .55 && abs(LN.x) > .4) { const float2 s = float2(.5 - (p.z + .10) / 1.06 * sign(p.x), (p.y - .345) / .1325); if (all(s > 0) && all(s < 1)) c = lerp(c, dot(Paint.rgb, float3(.25, .65, .1)) > .34 ? .013 : .72, TX(Stick, s).r); }
+		// napis z tyłu: wypukłość liczona wszędzie, bo pochodne na granicy warunku rysowały ramkę
+		{ const float2 b = float2(.5 - (p.x - .60) / .26, .5 + (p.y - CarB.x) / .049); const float2 e = saturate(min(b, 1 - b) * 20); const float t = LN.z < -.45 && p.z < CarB.z + .38 ? smoothstep(.35, .65, TX(Badge, saturate(b)).r) * e.x * e.y : 0; c = lerp(c, .16, t); Metal = lerp(Metal, 1, t); Rough = lerp(Rough, .22, t); Coat *= 1 - t; N = bumpN(N, P, t * .0004, 1); }
+		// zdarty lakier: przetarcia do podkładu, a najmocniej do gołej blachy
+		if (scr > .01)
+		{
+			const float2 su = abs(LN.x) > .6 ? p.zy : abs(LN.y) > .6 ? p.xz : p.xy; const float n1 = TX(tNoise, su * float2(.7, 11.)).r, l1 = TX(tNoise, su * float2(.9, 47.) + .4).g, l2 = TX(tNoise, su * float2(2.1, 118.) + .13).r, br = TX(tNoise, su * 3.1 + .3).b, gr = TX(tNoise, su * 23.).r;
+			const float wh = smoothstep(.46, .62, br * .7 + n1 * .3) * smoothstep(.10, .55, scr) /* rysy są skupione, nie wszędzie */, ln = max(smoothstep(.66, .71, l1 * .8 + n1 * .28), smoothstep(.66, .71, l2 * .8 + br * .26) * .8) * wh, core = smoothstep(.74, .82, scr * (.50 + .42 * n1) + .22 * (gr - .5) + .30 * (br - .5)), pr = max(core, ln * .85), me = saturate(core * smoothstep(.45, .62, l2 * .6 + gr * .5) * .9 + ln * smoothstep(.55, .75, scr) * .7);
+			c *= 1 - .16 * smoothstep(.15, .7, scr) * (1 - pr); c = lerp(lerp(c, lerp(c * .55, float3(.17, .168, .162), .55), pr), float3(.36, .355, .35), me); Rough = lerp(lerp(Rough, .7, pr), .38, me); Metal = lerp(Metal * (1 - pr), .9, me); Coat *= 1 - pr;
+		}
+		const float sill = smoothstep(.0, .003 + aw, p.y - CarC.x); c = lerp(.012, c, sill); Rough = lerp(.55, Rough, sill); Coat = lerp(.15, Coat, sill);
+	}
+	else if (k == 1) { const float g = TX(tNoise, op * 6.).g; if (K.y > .40 && K.y < .8) N = bumpN(N, P, TX(tNoise, op * 21.).r * .0004 * smoothstep(.004, .001, aw), 1); c *= .85 + .5 * g; Rough = saturate(K.y + (g - .5) * .16); }
+	else if (k == 2) { Metal = 1; Rough = K.y + (TX(tNoise, op * 5.).g - .5) * .10; }
+	else if (k == 3) { const float2 q = float2(.5 - p.x / .335, .5 + (p.y - CarA.w) / .110); const float4 t = TX(Plate, q); c = t.rgb * t.rgb * .74; N = bumpN(N, P, t.a * .0011, 1); Rough = .34; Glow = c * .05 * Live.y; c *= .82 + .25 * TX(tNoise, op * 3.).g; }
+	else if (k == 4 || k == 5 || k == 6 || k == 9)
+	{
+		// klosze: w środku tworzywa pryzmaty co 4 mm, na wierzchu gładka powierzchnia
+		const float cell = k == 9 ? 330 : 240, near = smoothstep(.0035, .0010, aw); const float2 q = frac(p.xy * cell + (k == 9 ? .5 * step(.5, frac(floor(p.y * cell) * .5)) : 0)) - .5; Coat = 1; Rough = .16; N = Tilt(N, AX, AY, q * (k == 9 ? 1.1 : .65) * near);
+		if (k == 4)
+		{
+			const float r = U.x; const bool amber = ax > .62 && p.y > .7305; const float led = lerp(.55, smoothstep(.46, .12, length(frac(p.xy * 118.) - .5)), near); c = amber ? float3(.62, .20, .010) : float3(.36, .006, .004); c *= lerp(1, .35, smoothstep(.86, 1., r)) * (1 - .55 * smoothstep(.0014 + aw, .0006, abs(r - .66) * .053));
+			if (ax > .62) c *= smoothstep(.0008, .0016 + aw, abs(p.y - .7305));
+			// światła pozycyjne: pierścień; stop: cały klosz, najmocniej w środku
+			if (!amber) Glow = float3(1, .020, .008) * (Live.y * (.16 + .95 * smoothstep(.60, .70, r) * smoothstep(.93, .84, r)) + Live.x * 5.5 * (.20 + .80 * exp(-r * r * 2.2)) * (.45 + 1.0 * led)) * smoothstep(1., .94, r);
+		}
+		if (k == 5) { N = Tilt(N, AX, AY, float2(sin(p.x * 1400.) * .35, 0) * near); Glow = float3(1, .95, .86) * Live.z * 4.5; }
+	}
+	else if (k == 7)
+	{
+		// splot skośny 2/2, każda wiązka lekko wypukła, na wierzchu żywica
+		const float2 q = U * 330; const float2 i = floor(q), f = frac(q) - .5; const float over = step(frac((i.x + i.y) * .25), .49), near = smoothstep(.0030, .0009, aw); c = lerp(.020, lerp(.011, .032, over), near); N = Tilt(N, AX, AY, (over > .5 ? float2(f.x * .55, 0) : float2(0, f.y * .55)) * near * .6); Rough = .38; Coat = 1;
+	}
+	else if (k == 11) { // listwa LED: światła pozycyjne w całości, stop w segmentach
+		const float seg = smoothstep(.5, .38, abs(frac(U.x * 34.) - .5)), near = smoothstep(.0035, .0010, aw), core = smoothstep(1., .35, abs(U.y)); Coat = 1; Rough = .14; c = lerp(.06, c, lerp(.8, seg, near)); N = Tilt(N, AX, AY, float2((frac(U.x * 240.) - .5) * .4, 0) * near); Glow = float3(1, .030, .016) * core * (Live.y * (.35 + .35 * seg) + Live.x * 5. * lerp(.6, seg, near)); }
+	else if (k == 12) { const float o = smoothstep(1., .9, max(abs(U.x), abs(U.y))), near = smoothstep(.0035, .0010, aw); const float2 q = frac(p.xy * 240) - .5; Coat = 1; Rough = .16; N = Tilt(N, AX, AY, q * .7 * near); c *= .35 + .65 * o; Glow = float3(1, .040, .015) * o * (.75 * .5 * Live.y + 6. * Live.x) * (.25 + .75 * exp(-dot(U, U) * 1.6)); }
+	else if (k == 13) { Coat = 1; Rough = .06; Glow = float3(1, .95, .86) * Live.y * 1.2 * pow(saturate(dot(N, -normalize(P))), 6.); }
+	else if (k == 14) { Coat = .6; Rough = .3; Glow = c / max(c.r, max(c.g, max(c.b, .001))) * Live.y * 3.4; }
+	// odbłyśnik reflektora: świeci cały, a najmocniej, gdy patrzy się prosto w lampę
+	else if (k == 15) { const float a = saturate(dot(normalize(cross(AX, AY)), -normalize(P))); Metal = 1; Rough = .07; N = Tilt(N, AX, AY, sin(p.xy * float2(760, 520)) * .06 * smoothstep(.0035, .0010, aw)); Glow = float3(1, .88, .68) * Live.y * (1.5 + 7.5 * pow(a, 14.)); }
+	else if (k == 8) { Glow = c * Live.y * 14; Rough = .1; }
+	// rozbita lampa: gaśnie, a klosze i odbłyśnik są w odłamkach i dziurach
+	{
+		const float b = p.z > CarB.y - .72 ? (p.x > 0 ? Brk.x : Brk.y) : p.z < CarB.z + .48 ? (p.x > 0 ? Brk.z : Brk.w) : 0; const bool lamp = k == 4 || k == 5 || k == 6 || k == 8 || k == 9 || k > 10 || (k == 2 && p.y > .55 && p.y < .90);
+		if (b > .5 && lamp) { const float2 q = Shatter(p.xy * 34); Glow = 0; c = lerp(lerp(c * .35, .012, q.y), .55, q.x * .6); Rough = lerp(.55, .3, q.x); Coat = 0; Metal *= .3; }
+	}
+	// deszcz: krople załamują odbicie w warstwie bezbarwnej, a zmoczony lakier jest gładszy i ciemniejszy
+	if (Air.y > .01 && LN.y > -.3) { float bl; const float2 bq = MuckWrap(p, LN, float2(CarB.y, CarB.z), bl); const float3 b = Beads(bq, LN.y, aw, Time, Air.y); const float3 T = abs(LN.y) > .6 || abs(LN.z) > abs(LN.x) ? AX : cross(AX, AY); N = normalize(N + (T * b.x + (abs(LN.y) > .6 ? cross(AX, AY) : AY) * b.y) * .8 * b.z); c *= lerp(1, .84, Air.y * saturate(1 - Coat * .6)); Rough = lerp(Rough, min(Rough, .30), .7 * Air.y); Coat = max(Coat, .55 * Air.y); }
+	{ const FMuck m = Muck(p, LN, float2(CarA.y, CarA.z), float2(CarB.y, CarB.z), Dirt, DirtC.rgb, aw); c = lerp(c, m.c, m.a); Rough = lerp(Rough, m.ro, m.a); Metal *= 1 - m.a; Coat *= (1 - m.a) * (1 - m.a); Glow *= 1 - .75 * m.a; swirl *= 1 - m.a; N = bumpN(N, P, m.h, 1); }
+	// na skraju sylwetki normalna nie może odwracać się od kamery (czarne kropki na obrysie), a tam, gdzie mocno się zmienia w obrębie piksela, połysk jest szerszy
+	{ const float3 V = -normalize(P); const float3 N0 = Ng; if (k == 0) N = normalize(lerp(N0, N, smoothstep(.10, .40, dot(N0, V)))); /* skórka przy krawędzi psuła wygładzanie obrysu */ const float nv = dot(N, V); { const float e = smoothstep(.03, .24, nv); Coat *= e; Rough = lerp(max(Rough, .65), Rough, e); } /* przy samej krawędzi promień odbicia trafia w auto i wraca czarny, więc warstwa bezbarwna gaśnie łagodnie; N nie wolno doginać do kamery, bo rysuje to schodki na obrysie */ const float3 a = DAX_DX(N), b = DAX_DY(N); const float w = min(.35, .5 * (dot(a, a) + dot(b, b))); Rough = sqrt(saturate(Rough * Rough + w)); CoatR = sqrt(.0009 + w + swirl * swirl * .022); }
+	OutN = ToUE(N); return max(c, 0);
+}
+}

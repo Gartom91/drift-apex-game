@@ -1,0 +1,33 @@
+// Wgniecenia: pole przesunięć blachy z src/cars/dents.js, liczone w shaderze zamiast na procesorze. Wspólne dla przesunięcia wierzchołków i normalnych.
+// Tabela DentT, wiersz na uderzenie: 0 = środek i głębokość, 1 = kierunek i faza, 2 = odwrotności zasięgu i strona, 3 = środek i siła zdarcia lakieru, 4 = odwrotności jego zasięgu, 5 = siła fałd i szerokość płaskiego zgniotu.
+#pragma once
+float3 DentGame(float3 v) { return float3(-v.y, v.z, v.x); } float3 DentUE(float3 v) { return float3(v.z, -v.x, v.y); }
+float DentN3(float3 p) { const float3 i = floor(p), f = frac(p), w = f * f * (3 - 2 * f); const float4 h = i.x + float4(0, 1, 0, 1) + (i.y + float4(0, 0, 1, 1)) * 57 + i.z * 113; const float4 a = frac(sin(h) * 4375.85), b = frac(sin(h + 113) * 4375.85), c = lerp(a, b, w.z); return lerp(lerp(c.x, c.y, w.x), lerp(c.z, c.w, w.x), w.y); }
+/** Przesunięcie blachy w punkcie p. Mocne uderzenie zgniata przód na płasko, łamie blachę w fałdy, unosi maskę i rozpycha błotniki. */
+float3 DentAt(Texture2D T, int n, float3 p)
+{
+	float3 O = 0;
+	[loop] for (int i = 0; i < n; i++)
+	{
+		const float4 a = T.Load(int3(0, i, 0)); if (a.w <= 0) continue; const float4 b = T.Load(int3(1, i, 0)), c = T.Load(int3(2, i, 0)), g = T.Load(int3(5, i, 0)); const float3 r = p - a.xyz, q = r * c.xyz; const float t = dot(q, q), s = dot(r, b.xyz), l = r.x * b.z - r.z * b.x, side = c.w; const float2 ql = float2(l * (side > .5 ? c.z : c.x), r.y * c.y); const float tl = dot(ql, ql); if (t >= 1 && (g.x <= 0 || tl >= 1 || s < -.4 || s > 1.25)) continue;
+		const float u = frac(dot(float3(side > .5 ? 0 : 2.1, 1.5, side > .5 ? 2.1 : 0), p) + b.w), v = frac(dot(float3(side > .5 ? 0 : -1.3, 3.1, side > .5 ? -1.3 : 0), p) + b.w * 2.7), A = u < .5 ? 4 * u - 1 : 3 - 4 * u, B = v < .5 ? 4 * v - 1 : 3 - 4 * v; const float o = saturate((1 - t) / (1 - g.y)), k = g.x > 0 ? o * o * (3 - 2 * o) : o * o; O += b.xyz * (a.w * k * (.8 + .15 * A + .09 * B)); if (g.x <= 0) continue;
+		const float w = 1 - tl > 0 ? smoothstep(0, .55, 1 - tl) : 0, m = a.w * g.x, wob = DentN3(p * float3(2.6, 2.2, 2.6) + b.w), cr = 1 - abs(2 * DentN3(p * 7.5 + b.w * 3) - 1), fine = 1 - abs(2 * DentN3(p * 17. + b.w) - 1), kk = max(k, w * smoothstep(1.0, .15, s) * .8);
+		O += b.xyz * (m * kk * (.34 * (cr - .5) + .10 * (fine - .5))); if (side > .5) continue;
+		const float top = smoothstep(.52, .86, p.y), rg = abs(frac(s * 4.3 + wob * 1.7 + b.w) * 2 - 1), bow = smoothstep(.0, .42, s) * smoothstep(1.15, .5, s); O.y += m * w * (top * (bow * .62 + smoothstep(1.1, .2, s) * .30 * (rg - .5)) - (1 - top) * smoothstep(.9, .1, s) * .10 * (rg - .5)); O.x += m * w * sign(p.x) * smoothstep(.5, .86, abs(p.x)) * (bow * .34 + smoothstep(1.0, .2, s) * .20 * (rg - .5));
+	}
+	const float m2 = dot(O, O); return m2 > .42 * .42 ? O * (.42 / sqrt(m2)) : O;
+}
+/** p: miejsce na nietkniętym aucie (układ gry, metry); N zmienia się na normalną pogiętej blachy, O to przesunięcie, D zdarcie lakieru 0..1. */
+void DaxDent(Texture2D T, int n, float3 p, inout float3 N, out float3 O, out float D)
+{
+	D = 0; [loop] for (int i = 0; i < n; i++) { const float4 e = T.Load(int3(3, i, 0)), f = T.Load(int3(4, i, 0)); const float3 g = (p - e.xyz) * float3(f.x, f.x, f.y); const float w = e.w * (1 - dot(g, g)); if (w > D) D = min(1, D * .5 + w); }
+	O = DentAt(T, n, p); const float3 t1 = normalize(abs(N.y) < .9 ? cross(N, float3(0, 1, 0)) : cross(N, float3(1, 0, 0))), t2 = cross(N, t1); const float h = .008; const float3 a = t1 + (DentAt(T, n, p + t1 * h) - O) / h, b = t2 + (DentAt(T, n, p + t2 * h) - O) / h, c = cross(a, b); N = dot(c, c) > 1e-6 && dot(c, N) > -.2 ? normalize(c) : N;
+}
+/** Samo przesunięcie, dla wierzchołków. */
+float3 DentMove(Texture2D T, int n, float3 p) { return n > 0 ? DentAt(T, n, p) : 0; }
+float DentHash(float2 p) { return frac(sin(dot(p, float2(12.98, 78.2))) * 43758.5); }
+/** Rozbity klosz: x = krawędź odłamka, y = dziura. */
+float2 Shatter(float2 q)
+{
+	const float2 c = floor(q), f = frac(q); float a = 9, b = 9; for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { const float2 g = float2(i, j), o = g + float2(DentHash(c + g), DentHash(c + g + 5.7)) - f; const float e = dot(o, o); if (e < a) { b = a; a = e; } else b = min(b, e); } return float2(smoothstep(.10, .02, sqrt(b) - sqrt(a)), step(.62, DentHash(c + 2.3)));
+}

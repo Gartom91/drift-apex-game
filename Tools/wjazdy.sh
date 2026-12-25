@@ -1,0 +1,2 @@
+# Próba wjeżdżania w przeszkody na wszystkich trasach naraz: bash Tools/wjazdy.sh [ile przeszkód każdego rodzaju]
+cmd //c "Tools\\przejazd.cmd" 2>&1 | grep -i "error"; for t in akiyama neon alpine canyon storm frost mud; do ./Intermediate/Przejazd/przejazd.exe Content/Drift/$t.hit $t ${1:-10} x > Intermediate/Przejazd/$t.txt 2>&1 & done; wait; grep -h -v "^ *na starcie\|^    " Intermediate/Przejazd/*.txt

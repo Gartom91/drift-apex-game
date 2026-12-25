@@ -1,0 +1,128 @@
+// Z materiału „bldg" oryginału. Plik tworzy Tools/shaders.mjs.
+#define DAX_WET 0.0
+#define DAX_SUN float3(0, 1, 0)
+#define DAX_ZO -0.0475
+#define DAX_NT 34
+#define DAX_NS 8
+#define DAX_NH 2
+#include "/DriftApex/Dax.ush"
+#include "/DriftApex/Detail.ush"
+#include "/DriftApex/Facade.ush"
+#include "/DriftApex/Tunnel.ush"
+#include "/DriftApex/City.ush"
+namespace Dax {
+static Texture2D tC; static Texture2D tCn; static Texture2D tG; static Texture2D tGn; static Texture2D tI; static Texture2D tIn; static Texture2D tB; static Texture2D tBn; static Texture2D tPr; static Texture2D tBd; static Texture2D tBdn; static Texture2D tPl; static Texture2D tPln; static Texture2D tPe; static Texture2D tPen; static Texture2D tTi; static Texture2D tTin; static Texture2D tSh; static Texture2D tShn; static Texture2D tGr; static Texture2D tRw; static Texture2D tMw; static Texture2D tSg;
+static const float uNight = 1.0;
+static float2 vUvM; static float4 vB;
+
+float4 ut(Texture2D t,float2 p,float2 dx,float2 dy){ float k=TX(tNoise,p*.021).r*14.,i=floor(k),f=k-i; float2 a=sin(float2(3.,7.)*i)*3.1,b=sin(float2(3.,7.)*(i+1.))*3.1; float w=smoothstep(.3,.7,f); float4 A=((float4)(0.)),B=((float4)(0.)); if(w<1.)A=TXG(t,p+a,dx,dy); if(w>0.)B=TXG(t,p+b,dx,dy); return lerp(A,B,w); }
+float4 utx(Texture2D t,float2 p){ float2 dx, dy; dXY(p, dx, dy); return ut(t, p, dx, dy); }
+float2 nxy(float4 n){ return n.xy*2.-1.; }
+float3 triW(float3 n){ float3 w=pow(abs(n),((float3)(4.))); return w/(w.x+w.y+w.z); }
+float4 tri(Texture2D t,float3 p,float3 w){ return TX(t,p.zy)*w.x+TX(t,p.xz)*w.y+TX(t,p.xy)*w.z; }
+float3 triN(Texture2D t,float3 p,float3 w,out float r){ float4 a=TX(t,p.zy),b=TX(t,p.xz),c=TX(t,p.xy); r=a.b*w.x+b.b*w.y+c.b*w.z; float2 x=nxy(a)*w.x,y=nxy(b)*w.y,z=nxy(c)*w.z; return float3(y.x+z.x,x.y+z.y,x.x+y.y); }
+static float2 nq,nv;
+static float gh,br,bm,dirtE=0.;
+static float3 em;
+float hh(float2 p){return frac(sin(dot(p,float2(12.98,78.2)))*43758.5);}
+static float3 rN,gN,U3,V3,N3,d3;
+void wbase(){ N3=normalize((float4(rN,0.)).xyz); U3=normalize(cross(float3(0.,1.,0.),N3)+float3(1e-4,0.,0.)); V3=cross(N3,U3); d3=normalize(vWPos-cameraPosition); }
+float3 goods(float2 h,float r){ float2 cs=float2(.125,.36),px=float2(fwidth(h.x),fwidth(h.y)); float lod=clamp(log2(max(px.x/cs.x*128.,px.y/(cs.y*.88)*192.)),0.,7.); float3 c=float3(.10,.09,.08)*(1.-.5*frac(h.y/cs.y)); float row=floor(h.y/cs.y);
+        for(int k=1;k>=0;k--){ float kf=float(k),x=h.x/cs.x+kf*.45,i=floor(x),grp=floor(i/(2.+floor(hh(float2(row+r,7.))*3.))); float2 f=float2(frac(x),frac(h.y/cs.y)/.88-kf*.03); if(f.y<0.||f.y>1.||hh(float2(i+r*3.,row+kf*5.))>.93) continue; float id=floor(hh(float2(grp+r*17.,row+kf*11.))*48.); float2 u=(float2(glmod(id,16.),floor(id/16.))+float2(clamp(f.x,.02,.98),1.-clamp(f.y,.01,.99)))*float2(128.,192.)/2048.; float4 t=TXL(tPr,float2(u.x,1.-u.y),lod); c=lerp(c,t.rgb*(1.-.45*kf)*(.75+.25*f.y),t.a); }
+        float lip=smoothstep(.93,.95,frac(h.y/cs.y)); c=lerp(c,float3(.55,.54,.52),lip); float tag=step(.94,frac(h.y/cs.y))*step(frac(h.x/.25),.32); return lerp(c,float3(.85,.82,.7),tag*.8); }
+}
+#include "/DriftApex/Shops.ush"
+namespace Dax {
+float3 room(float2 p,float r,float2 w){ wbase(); float3 d=float3(dot(d3,U3),dot(d3,V3),min(dot(d3,N3),-.02)); bool shop=daxShop!=8&&w.x>1.2&&w.y>.9,off=daxShop==8||(!shop&&w.y>1.1); const float up=off?max(w.y-1.35,0.):0.; p.y+=up; float cu=0.; float3 cc=((float3)(0.));
+        if(off){ float bl=up+w.y*(1.-1.5*frac(r*61.)*step(.35,frac(r*13.))); float2 pb=p+d.xy/-d.z*.06; if(pb.y>bl){ cu=1.; cc=float3(.62,.6,.56)*(.55+.2*sin(pb.y*125.)); } }
+        else if(!shop){ float open=.5+.45*frac(r*91.); float2 pc=p+d.xy/-d.z*.09; float ax=abs(pc.x)/w.x; cu=smoothstep(open-.02,open+.02,ax); float f=.5+.5*sin(pc.x*41.+sin(pc.y*2.1+r*9.)*.9+sin(pc.x*13.)); cc=lerp(lerp(float3(.62,.5,.36),float3(.5,.54,.58),step(.5,frac(r*17.))),float3(.55,.24,.17),step(.8,frac(r*29.)))*(.22+.55*f)*(.75+.25*smoothstep(-w.y,w.y,pc.y)); }
+        float3 lo=shop?float3(-w.x-.3,-1.35,-4.2):off?float3(-3.,-1.35,-5.):float3(-1.6,-1.35,-3.2),hi=shop?float3(w.x+.3,1.35,0.):off?float3(3.,1.4+2.*up,0.):float3(1.6,1.25,0.); float3 o=float3(p,0.); float3 t3=(lerp(lo,hi,step(0.,d))-o)/(d+((float3)(1e-5))); float t=min(t3.x,min(t3.y,t3.z)); float3 h=o+d*t,c=lerp(float3(.62,.53,.42),float3(.52,.55,.54),step(.6,frac(r*37.))),e=((float3)(0.)); float3 k=min(h-lo,hi-h+float3(0.,0.,9.)); float ao=1.; 
+        if(t==t3.y){ ao=smoothstep(-.2,.7,min(k.x,k.z)); if(d.y<0.){ c=shop||off?lerp(float3(.3,.29,.28),float3(.36,.34,.31),step(.5,frac((floor(h.x*1.6)+floor(h.z*1.6))*.5))):float3(.3,.18,.1)*(.7+.4*hh(float2(floor(h.x*7.),r))); } else { c=((float3)(.7)); if(shop||off){ float2 g=abs(frac(float2(h.x/1.5,h.z/1.7))-.5); e=((float3)(2.6))*smoothstep(.36,.33,g.x)*smoothstep(.2,.17,g.y); } } }
+        else if(shop){ ao=smoothstep(-.3,.4,k.y); c=goods(float2(t==t3.z?h.x:h.z,h.y+1.35),r+(t==t3.z?0.:3.)); }
+        else { ao=smoothstep(-.25,.5,min(k.y,t==t3.z?k.x:k.z)); c*=lerp(1.,.8,smoothstep(.03,.0,abs(h.y+.45))); if(t==t3.z){ float2 q=float2(h.x-.7+1.4*frac(r*7.),h.y-.3); float2 s=abs(q)-float2(.44,.31); if(max(s.x,s.y)<0.) c=max(s.x,s.y)>-.05?float3(.09,.07,.05):lerp(float3(.12,.22,.25),float3(.5,.36,.2),smoothstep(-.2,.25,q.y+.12*sin(q.x*9.+r*20.))); } }
+        float zf=shop?-1.7:off?-1.6:-1.7,tf=(zf-o.z)/d.z; float3 f=o+d*tf; if(tf<t){ float X=f.x+r*13.; if(shop){ float y=f.y+1.35; if(y<1.02&&frac(X/2.9)>.3){ c=goods(float2(X,y*.98),r+5.); h=f; e*=0.; ao=smoothstep(-.1,.5,y); } }
+          else if(off){ float X2=X/1.5,i=floor(X2),x=(frac(X2)-.5)*1.5; float mo=max(abs(x)-.27,abs(f.y+.33)-.17),ch=length(float2(x-.1,max(0.,f.y+.75)*.55))-.24; if(mo<0.&&hh(float2(i,r))>.25){ c=((float3)(.02)); e=mo<-.02?float3(.35,.6,.9)*(.35+.5*step(.5,frac(f.y*22.+sin(floor(x*14.)*5.)))):((float3)(0.)); h=f; } else if(abs(f.y+.62)<.03||(ch<0.&&f.y>-1.2)){ c=ch<0.?float3(.06,.065,.075):float3(.5,.42,.32); h=f; e*=0.; } }
+          else { float x=glmod(X,3.2)-1.6; float sofa=max(abs(x)-1.05,f.y+.52-.1*smoothstep(1.05,.75,abs(x))-.05*sin(x*6.)*sin(x*6.)); float bust=min(length((f.xy-float2(r*1.4-.7,-.02))*float2(1.25,1.))-.125,length((f.xy-float2(r*1.4-.7,-.62))*float2(1.,.62))-.27); float2 lp=f.xy-float2(x>0.?f.x-x+1.35:f.x-x-1.35,.02); float shd=max(abs(lp.x)-.17+.25*(lp.y),abs(lp.y)-.14); if(frac(r*47.)>.78&&bust<0.){ c=length((f.xy-float2(r*1.4-.7,-.02))*float2(1.25,1.))<.125?float3(.2,.12,.08):float3(.1,.13,.2); h=f; } else if(shd<0.){ c=float3(.9,.7,.45); e=float3(1.5,1.05,.6)*(.6+.4*smoothstep(-.17,0.,-abs(lp.x))); h=f; } else if(sofa<0.){ c=lerp(float3(.24,.12,.07),float3(.12,.16,.2),step(.5,frac(r*53.)))*(.55+.6*smoothstep(-.7,0.,sofa)); h=f; } } }
+        float3 L=float3(shop||off?h.x*.6:.2,.95,-1.5)-h; c=c*ao*(.16+(shop||off?1.5:1.15)/(.6+dot(L,L)))+e; return lerp(c,cc,cu); }
+float3 Inside(float2 p,float r,float2 w,int T,float2 k){ const float f=T==8&&w.y<1.84||T==0?smoothstep(.10,.28,max(k.x,k.y)):0.; if(f>=1.) return float3(.40,.37,.33)*(.75+.5*r); float3 c; if(T==0||(T==8&&w.y<1.84)) c=room(p,r,w); else c=Store(p,r,w,T); return lerp(c,float3(.40,.37,.33)*(.75+.5*r),f); }
+float hq(float2 p){ return frac(sin(dot(p,float2(12.98,78.2)))*43758.5); }
+float3 street(float3 R,float3 P,float k){ float3 res; if(R.y>.0){ float2 g=float2(atan2(R.z,R.x)*11.,R.y*26.*k); float bh=hq(float2(floor(g.x),3.)); float3 c=lerp(float3(.10,.07,.13),float3(.012,.016,.035),smoothstep(0.,.5,R.y)); if(R.y<.08+.42*bh){ float2 wn=float2(5.*k,1.),q=frac(g*wn); float l=step(.62,hq(floor(g*wn)+7.))*smoothstep(.05,.45,q.x)*smoothstep(.95,.55,q.x)*smoothstep(.05,.4,q.y)*smoothstep(.95,.6,q.y); l=lerp(l,.12,smoothstep(.25,.9,max(fwidth(R.y)*26.*k,length(fwidth(R.xz))*40.*k))); c=float3(.012,.013,.02)+l*lerp(float3(1.,.62,.3),float3(.45,.8,1.),step(.6,bh)); } res=c; } else {
+        float2 g=P.xz+R.xz*min(max(P.y,.5)/max(-R.y,.05),40.); float2 i=floor(g/7.),l=(frac(g/7.)-.5-.3*(float2(hq(i),hq(i+9.))-.5))*7.; float2 rd=normalize(R.xz+1e-4); l=float2(dot(l,rd)*.45,dot(l,float2(rd.y,-rd.x))); float e=hq(i+4.),gl=exp(-dot(l,l)*1.6); res=float3(.016,.016,.024)+(e<.45?float3(1.,.6,.28):e<.6?float3(.9,.15,.55):e<.75?float3(.15,.6,.9):((float3)(.05)))*gl*.8; }return res; }
+/** WP, LP: położenie w świecie i w siatce (UE, cm); N, LN: normalna w świecie i w siatce; VC: kolor wierzchołka; IC: kolor instancji. */
+void Shade(Texture2D NoiseIn, Texture2D tCIn, Texture2D tCnIn, Texture2D tGIn, Texture2D tGnIn, Texture2D tIIn, Texture2D tInIn, Texture2D tBIn, Texture2D tBnIn, Texture2D tPrIn, Texture2D tBdIn, Texture2D tBdnIn, Texture2D tPlIn, Texture2D tPlnIn, Texture2D tPeIn, Texture2D tPenIn, Texture2D tTiIn, Texture2D tTinIn, Texture2D tShIn, Texture2D tShnIn, Texture2D tGrIn, Texture2D tRwIn, Texture2D tMwIn, Texture2D tSgIn, float3 WP, float3 LPu, float3 Nu, float3 LNu, float2 UV0, float2 UV1, float2 UV2, float4 VCp, float3 IC, float3 Cam, float3 LVu, float3 AXu, float3 AYu, float2 Pix, float Face, float Rnd, float S0, float Time, float4 Live, out float3 OutColor, out float3 OutNormal, out float OutRough, out float OutMetal, out float OutAlpha, out float OutMask, out float3 OutEmissive, out float OutCoat)
+{
+	tNoise=NoiseIn; tC=tCIn; tCn=tCnIn; tG=tGIn; tGn=tGnIn; tI=tIIn; tIn=tInIn; tB=tBIn; tBn=tBnIn; tPr=tPrIn; tBd=tBdIn; tBdn=tBdnIn; tPl=tPlIn; tPln=tPlnIn; tPe=tPeIn; tPen=tPenIn; tTi=tTiIn; tTin=tTinIn; tSh=tShIn; tShn=tShnIn; tGr=tGrIn; tRw=tRwIn; tMw=tMwIn; tSg=tSgIn; uTime=Time; gl_FragCoord=Pix; daxMask=1; vWPos=FromUE(WP)*.01; cameraPosition=FromUE(Cam)*.01; vViewPosition=-vWPos; totalEmissiveRadiance=0;
+	const float3 LP=FromUE(LPu)*.01, N=normalize(FromUE(Nu)), LN=FromUE(LNu), VC=Unpack(VCp), LV=FromUE(LVu), AX=FromUE(AXu), AY=FromUE(AYu); normal=N; vNormal=normal; vUvM=UV0; vB=float4(UV1,UV2); 
+	
+#ifdef DAX_SOFT
+	if(DAX_SOFT){ const float ty=vB.z,seed=floor(vB.x*64.+.5)/64.,s=frac(seed*5.31); float3 c=-1.; float br=.8,bm=0.;
+	if(ty>17.5&&ty<18.5){ const float al=step(VC.x,.2); c=AV(tC)*3.*.80*.85*lerp(.62,.48,al)/max(VC,.02); br=.30; } else if(ty>8.5&&ty<9.5) c=.60; else if(ty>9.5&&ty<10.5) c=.68; else if(ty>10.5&&ty<11.5){ c=AV(tI)*5.0; bm=.3; } else if(ty>7.5&&ty<8.5) c=(frac(seed*3.7)>.52?AV(tBd)*float3(2.5,2.,1.8):AV(tB)*float3(1.30,1.22,1.15))*.62; else if(ty>11.5&&ty<12.5) c=(frac(seed*3.7)>.52?AV(tBd)*float3(2.5,2.,1.8):AV(tB)*float3(1.30,1.22,1.15))*.62*.78; else if(ty>12.5&&ty<13.5) c=(s<.28?AV(tTi)*14.5:s<.52?AV(tC)*2.2:lerp((dot(AV(tPl),.3333)).xxx,AV(tPl),.5)*1.55*.85)*.90;
+	if(c.r>=0.){ diffuseColor.rgb=c*VC*IC; roughnessFactor=br; metalnessFactor=bm; em=diffuseColor.rgb*Glow(vWPos,normal); totalEmissiveRadiance=em; OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normal); OutRough=roughnessFactor; OutMetal=metalnessFactor; OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0; return; } }
+#endif
+	diffuseColor=float4(1.0,1.0,1.0,1.0);
+	rN=vNormal; gN=((float3)(0.)); float2 q=vUvM; float seed=floor(vB.x*64.+.5)/64.,H=vB.y,ty=vB.z; em=((float3)(0.)); br=.85; bm=0.; float4 S=.45; if(!DAX_FAR) S=TX(tC,q*.19+seed); float3 c=diffuseColor.rgb*(.45+1.1*sq(S.rgb).g*2.6); gh=S.a*.3; float gr=.5; if(!DAX_FAR) gr=TX(tNoise,float2(q.x*.3,q.y*.04)+seed).g; 
+      if(ty>23.5){ nq=q; gh=0.; c=0; br=.6; em=VC*(vB.x>.5?IC:1.);
+      } else if(ty>22.5){ nq=q; gh=0.; CarPaint(vB,VC,max(IC,.02),vWPos,vN3w(rN),c,br,bm,gh);
+      } else if(ty>21.5){ nq=q; gh=0.; Screen(tSg,q,vB.y,vB.w,seed,c,br,em);
+      } else if(ty>20.5){ nq=q; gh=0.; daxGl=1.; Spandrel(q,seed,vB.w,c,br,bm,nv);
+      } else if(ty>19.5){ nq=q; gh=0.; c=1; const float kd=floor(vB.w+.5); wbase(); daxUp=Wash(vWPos,N3,vB.y,floor(kd*.1)); daxWall=max(VC,.03); daxView=float3(dot(d3,U3),dot(d3,V3),dot(d3,N3)); Cladding(tC,tCn,tGr,q,glmod(kd,10.),seed,c,br,bm,nv);
+      } else if(ty>18.5){ nq=q; gh=0.; Lightbox(tSg,q,vB.w,c,br,em); c*=VC; em*=VC;
+      } else if(ty>17.5){ nq=q; gh=0.; Paving(tC,tCn,tGr,q,VC,c,br,nv);
+      } else if(ty>16.5){ nq=q; gh=0.; Enamel(tGr,q,VC,c,br,nv);
+      } else if(ty<.5){ 
+        float2 qq=q/2.7+floor(seed); c*=sq(TX(tI,qq).rgb)*8.; bm=.35; br=.5; gh=0.; nq=qq; float4 tn=TX(tIn,qq); nv=nxy(tn)*1.3; br=tn.b; c=lerp(c,float3(.15,.07,.035),smoothstep(.56,.78,gr)*.7);
+        float bay=floor(q.x/5.5); float2 b=float2(glmod(q.x,5.5)-2.75,q.y); float hb=hh(float2(bay,seed)); if(hb>.45&&b.y<3.4&&abs(b.x)<1.9){ nv*=0.; float sl=.5+.5*sin(b.y*6.2831/.16); c=float3(.17,.175,.18)*(.6+.5*sl)*(hb>.75?float3(1.3,.75,.5):((float3)(1.))); gh=sl*.6; if(abs(b.x)>1.8||b.y>3.3){c=float3(.3,.23,.03);} }
+        float2 w=float2(glmod(q.x,2.75)-1.375,q.y-H+1.7); if(abs(w.x)<.95&&abs(w.y)<.5){ float r=hh(float2(floor(q.x/2.75),seed+3.)); c=((float3)(.02)); br=.12; bm=0.; nv*=0.; float2 mu=abs(frac(float2(w.x/.63,w.y))-.5); float fr=step(.46,mu.x); if(r>.42)em=lerp(float3(1.,.72,.38),float3(.55,.8,1.),step(.8,r))*room(w,r,float2(.95,.5))*2.6*uNight; else em=room(w,r,float2(.95,.5))*.02; if(fr>.5){c=((float3)(.08));em*=0.;} gh=0.; }
+      } else if(ty<1.5){ 
+        { bool bk=frac(seed*3.7)>.45; float2 qq=bk?q/1.5:q/2.71; c=bk?sq(TX(tB,qq).rgb)*1.1:sq(TX(tC,qq).rgb)*diffuseColor.rgb*float3(1.5,1.6,1.85); gh=0.; nq=qq; float4 tn=bk?TX(tBn,qq):TX(tCn,qq); nv=nxy(tn)*1.3; br=tn.b; } float2 w=float2(glmod(q.x,2.2)-1.1,glmod(q.y,3.1)-1.7); if(abs(w.x)<.72&&abs(w.y)<.75&&q.y<H-.6){ float r=hh(floor(float2(q.x/2.2,q.y/3.1))+seed*7.); c=float3(.025,.03,.035); br=.1; nv*=0.; if(r>.52)em=lerp(float3(1.,.66,.32),float3(.7,.86,1.),step(.82,r))*room(w,r,float2(.72,.75))*2.4*uNight; else em=room(w,r,float2(.72,.75))*.02; if(abs(w.x)>.66||abs(w.y)>.69||abs(w.x)<.03){c=((float3)(.2));em*=0.;} gh=0.; } c*=1.-.35*smoothstep(.5,.8,gr);
+      } else if(ty<2.5){ 
+        float4 G=TX(tG,q*.3); c=lerp(sq(S.rgb)*.62,sq(G.rgb)*.42,smoothstep(.4,.6,TX(tNoise,q*.06+seed).r)); gh=G.a*.4; float jn=smoothstep(.05,.0,abs(frac(q.x/3.6)-.5)*3.6-1.75)*.0; br=lerp(.9,.2,smoothstep(.52,.62,TX(tNoise,q*.05+.4+seed).g)*uNight); c*=lerp(1.,.55,step(br,.6)); gh*=smoothstep(.3,.8,br); br=max(br,.3);
+      } else if(ty<3.5){ 
+        float2 qq=q/2.2; c*=sq(TX(tC,qq).rgb)*5.2; gh=0.; br=.6; nq=qq; float4 tn=TX(tCn,qq); nv=nxy(tn)*1.6; br=tn.b; { float ms=smoothstep(.5,.72,TX(tNoise,q*.09+seed).g*.6+TX(tNoise,q*.6).b*.42); c=lerp(c,float3(.11,.125,.05)*(.5+.9*TX(tNoise,q*1.9).b),ms*.6); br=lerp(br,.95,ms); }
+      } else if(ty>4.2&&ty<4.45){ nq=q; gh=0.; c=1; Board(tGr,q,vB.w,seed,.17,c,br,nv,gh);
+      } else if(ty<4.5){ 
+        float pl=q.y/.17+(ty<4.1?0.:0.); float id=floor(pl); float f=frac(pl); float r0=hh(float2(id,seed)); float bx=q.x/3.1+r0*7.; float jn=smoothstep(.012,.0,abs(frac(bx)-.5)-.0)*0.+smoothstep(.006,.002,abs(frac(bx)-.5)); float r1=hh(float2(id,floor(bx+.5)+seed));
+        float g1=TX(tNoise,float2(q.x*.22+r1*5.,q.y*3.1+r1)).g,g2=TX(tNoise,float2(q.x*.9+r1*3.,q.y*11.)).b; float2 kp=float2(frac(q.x*.7+r1*3.)-.5,(f-.5)*.25); float kn=smoothstep(.045,.02,length(kp*float2(1.,1.4)))*step(.6,r1);
+        c=diffuseColor.rgb*(.62+.62*r1)*(.55+.9*g1)*(.72+.55*g2); c=lerp(c,((float3)(dot(c,((float3)(.4)))))*float3(1.25,1.2,1.12)+.012,smoothstep(.45,.75,gr)*.45); c*=1.-.6*kn; float e=smoothstep(.86,.985,f)+smoothstep(.05,.0,f)*.6; c*=1.-.75*min(1.,e+jn); gh=(1.-min(1.,e+jn))*.8+g2*.14+f*.35; br=.72+.2*g1;
+      } else if(ty<5.5){
+        nq=q; gh=0.; c=1; Render(tPl,tPln,tPe,tPen,tGr,tRw,q,seed,H,VC,.16+.30*frac(seed*3.3),c,br,nv);
+      } else if(ty<6.5){ 
+        float2 qq=(q+WallRelief(tC,q+floor(seed)*.703,1.9,.045))/1.9+floor(seed)*.37; c=diffuseColor.rgb*sq(TX(tC,qq).rgb)*1.35; nq=qq; float4 tn=TX(tCn,qq); nv=nxy(tn)*1.7; br=tn.b; c*=lerp(1.,tn.a,.7); c=lerp(c,float3(.05,.07,.025),smoothstep(.55,.75,TX(tNoise,vWPos.xz*.4+q.y*.3).g)*.6);
+      } else if(ty<7.5){ 
+        gh=0.; br=.035; float r=hh(float2(seed,2.)); if(vB.w<0.){ br=.85; float gl=1.-.5*length(q-float2(.1,-.1)); c=float3(.62,.58,.5)*(.9+.15*TX(tNoise,q*1.3).b); em=float3(1.,.62,.3)*max(gl,.2)*(r>.35?.42:.06); }
+        else if(vB.w==0.){ c=float3(.015,.02,.025); em=float3(.02,.025,.03); } else { wbase(); const int daxK=int(floor((ty-7.)*10.+.5)); const float daxD=daxK>0?.07:.17; float2 w=float2(vB.y,vB.w),p=q; float3 vc=VC.rgb; bool city=vc.r<.98; float fr=0.; float2 pid=((float2)(0.)); float3 dl=float3(dot(d3,U3),dot(d3,V3),max(-dot(d3,N3),.05));
+          if(city){ p=q+dl.xy/dl.z*daxD; float2 ov=abs(p)-w; if(max(ov.x,ov.y)>0.){ float2 tt=(sign(dl.xy)*w-q)/(dl.xy+sign(dl.xy)*1e-4); float tm=min(tt.x,tt.y),dp=clamp(tm*dl.z/daxD,0.,1.); bool sill=tt.y<tt.x&&dl.y<0.; c=(sill?float3(.2,.195,.19):float3(.12,.115,.11))*(1.-.55*dp)*(.75+.5*TX(tNoise,(q+dp)*.9+seed).g); br=sill?.45:.85; fr=2.; }
+            else { float nx=floor(vc.r*10.+.5); float2 cw=float2(2.*w.x/nx,2.*w.y); float x=p.x+w.x; pid.x=floor(x/cw.x); float ex=abs(frac(x/cw.x+.5)-.5)*cw.x,ey=w.y-abs(p.y); float ed=min(ex-.004,ey-.018); if(vc.g>.12){ float ty2=w.y*(vc.g*2.-1.); ed=min(ed,abs(p.y-ty2)); pid.y=step(ty2,p.y); } float fw=.028; if(ed<fw){ fr=1.; c=lerp(float3(.045,.045,.05),float3(.5,.49,.46),vc.b)*(.7+.3*smoothstep(0.,fw,ed)); em=((float3)(0.)); br=.42; gh=smoothstep(fw,fw*.55,ed)*.35; } else dirtE=smoothstep(.16,0.,ed-fw); } }
+          if(fr<.5){ c=float3(.012,.014,.015); const int T=int(floor(glmod(seed,900.)*.01)); daxShop=T; float on=T>0?step(900.,seed):max(r>.55?1.:0.,step(900.,seed)); float3 wm=lerp(float3(1.05,.72,.42)*.85,float3(.62,.86,1.05)*.95,max(step(1800.,seed),step(.88,r)*uNight*step(seed,899.))); float R1=hh(pid+seed),R2=hh(pid.yx+seed*1.7); float2 pl=float2(frac((p.x+w.x)/(2.*w.x/max(1.,floor(vc.r*10.+.5))))*2.-1.,p.y/w.y),wv=(TX(tNoise,p*.21+seed).rg-.5)*(daxK>0?.014:.045)+(float2(R1,R2)-.5)*(daxK>0?.012:.022)+pl*float2(.008,.006); gN=U3*wv.x+V3*wv.y; float3 Nw=normalize(N3+gN); const float3 F0=daxK==0?float3(.085,.09,.095):daxK==1?float3(.22,.24,.26):daxK==2?float3(.11,.21,.24):daxK==3?float3(.27,.20,.13):float3(.38,.40,.43); float F=F0.g+(1.-F0.g)*pow(1.-max(dot(-d3,Nw),0.),5.);
+            const float2 fwp=fwidth(p); float3 rm=float3(.40,.37,.33)*(.75+.5*frac(r*7.3)); if(on<.5&&daxK>0) rm=.30; else if(!DAX_ONE) rm=Inside(p,frac(r*7.3),w,T,fwp); em=rm*lerp(float3(.075,.085,.095)*lerp(1.,.45,uNight),wm*(1.+.5*uNight),on)*(1.-F)*(1.-.45*dirtE); if(uNight>.5){   
+            float fw=max(fwidth(p.x),fwidth(p.y)),fd=smoothstep(.009,.003,fw); if(fd>0.&&!DAX_ONE){ float2 o=((float2)(0.)); float wet=0.; for(int k=0;k<2;k++){ float s=k==0?.030:.017; float2 g=p/s+seed*7.+float(k)*5.3,i=floor(g),f=frac(g)-.5; float a=hh(i),R=.12+.18*hh(i+7.); float2 d=f-(float2(hh(i+3.),hh(i+11.))-.5)*.5; float l=length(d*float2(1.,.8)); if(a<.38&&l<R){ o+=d/R; wet=1.; } }
+              float cx=p.x/.075+seed*3.,ci=floor(cx),v=hh(float2(ci,4.)),sx=(frac(cx)-.5-.16*sin(p.y*13.+v*40.)-.06*sin(p.y*41.+v*9.))*.075; float hd=frac(uTime*(.03+.06*v)+v*5.),y01=frac(p.y/2.6+v),st=step(.62,v)*smoothstep(.0045,.0015,abs(sx))*smoothstep(1.-hd-.02,1.-hd,y01)*smoothstep(1.-hd+.55,1.-hd,y01); o+=float2(sign(sx)*.6,0.)*st; wet=max(wet,st);
+              gN+=(U3*o.x+V3*o.y)*.22*fd*wet; em*=1.+.30*wet*fd; } } c+=float3(.05,.047,.042)*dirtE; br=lerp(.03,.35,dirtE*.8); bm=1.; daxGl=(1.-.6*dirtE)*(daxK>0?1.:lerp(.80,.24,on)); c=F0*(1.-.5*dirtE)+c*.25; } if(city) c/=max(vc,.02); }
+      } else if(ty<8.5){
+        nq=q; gh=0.; c=1; Bricks(tB,tBn,tBd,tBdn,q,seed,c,br,nv); c*=1.-.55*smoothstep(1.2,2.,q.y+gr*.6);
+      } else if(ty<9.5){ 
+        float cw=.28,rw=.25; float ro=q.y/rw; float ri=floor(ro),st=frac(ro); float cx=frac(q.x/cw); float2 id=float2(floor(q.x/cw),ri); float rr=hh(id+seed); float roll=smoothstep(.0,.16,cx)*smoothstep(.42,.26,cx); float pan=.35*pow(abs(cx-.71)/.29,2.)*step(.42,cx); float ov=smoothstep(.0,.09,st); gh=(roll*1.1+pan)*(1.)+(1.-st)*.75+ov*.1;
+        c=diffuseColor.rgb*(.7+.55*rr)*(.62+.4*max(roll,pan*1.6))*(.35+.65*ov); c*=lerp(((float3)(1.)),float3(1.12,1.02,.9),step(.8,rr)); br=.34+.25*rr; float ms=smoothstep(.52,.74,TX(tNoise,q*.11+seed).g*.6+TX(tNoise,q*.6).b*.42); c=lerp(c,float3(.115,.125,.05)*(.6+.7*TX(tNoise,q*1.9).b),ms*.75*(1.-roll*.5)); br=lerp(br,.95,ms); gh*=1.7;
+      } else if(ty<10.5){
+        nq=q.yx; gh=0.; c=1; { const float bw=vB.w>.01?floor(vB.w*2048.+.5)/2048.:frac(dot(floor(vWPos*1.7),float3(.37,.73,.19))); if(bw>1.) Painted(tGr,q.yx,bw-1.,seed,c,br,nv,gh); else Board(tGr,q.yx,bw,seed,0.,c,br,nv,gh); }
+      } else if(ty<13.5){ 
+        float lk=TX(tNoise,float2(q.x*.8,q.y*.03)+seed).b; gh+=1.5*TX(tNoise,q*.085+seed).r; 
+        nq=q; CityWall(tI,tIn,tB,tBn,tBd,tBdn,tC,tCn,tPl,tPln,tPe,tPen,tTi,tTin,tGr,tRw,tMw,q,ty,seed,H,gr,VC,c,br,bm,gh,nv);
+        if(vB.w>1.){ float pw=floor(vB.w)*.01,ph=frac(vB.w)*10.; float2 k=float2(glmod(q.x,pw)-pw*.5,glmod(q.y-3.5,ph)-ph*.52); if(q.y>3.5){ float ax=abs(k.x),ru=smoothstep(.2,.0,abs(ax-.58))*.75+smoothstep(.7,.55,ax)*.4; float yb=k.y<-.8?-.8-k.y:k.y+ph-.8; float sk=TX(tNoise,float2(q.x*1.7,q.y*.05)+seed).g; float s1=ru*smoothstep(1.5,.0,yb)*smoothstep(.0,.06,yb)*smoothstep(.35,.62,sk); c*=1.-.62*s1; br=lerp(br,.55,s1*uNight); float2 hv=abs(k)-float2(.62,.8); c*=1.-.38*exp(-max(length(max(hv,0.)),0.)*7.); } }
+        c*=1.-.5*smoothstep(H-1.3,H-.35,q.y); c*=1.-.42*smoothstep(.42,.72,lk)*smoothstep(H*.2,H,q.y); c=lerp(c,c*float3(.5,.47,.42),smoothstep(1.5,.2,q.y+(gr-.5)*1.6)*.85); br=lerp(br,.45,uNight*smoothstep(1.2,.0,q.y)*.6);
+      } else if(ty>14.5){ 
+        float4 t=TX(tPr,q); bool sp=ty>15.5; float n1=TX(tNoise,vWPos.xy*.9+vWPos.zy*.7).g; if(t.a<(sp?.25+.5*ign(gl_FragCoord.xy+uFr):.5)) daxMask=0.; c=t.rgb*(sp?.62:.70)*(.75+.4*n1); br=sp?.55:.72; bm=0.; gh=sp?0.:n1*.16; if(vB.w>.5) em=t.rgb*.55*uNight; } else { 
+        nq=q; c=1; Roller(tSh,tShn,tMw,q,seed,c,br,bm,gh,nv); }
+      diffuseColor.rgb=c;
+	diffuseColor.rgb*=VC;
+	diffuseColor.rgb*=IC;
+	roughnessFactor=0.8;
+	roughnessFactor=br;
+	metalnessFactor=0.0;
+	metalnessFactor=bm;
+	if(dot(nv,nv)>0.)normal=nUVw(normal,nq,nv); normal=bumpW(normal,gh,.03); normal=normalize(normal+(float4(gN,0.)).xyz);
+	wbase(); em+=City(tSg,normal,N3,d3,diffuseColor.rgb,vB.z); totalEmissiveRadiance+=em;
+	totalEmissiveRadiance+=float3(0.0, 0.0, 0.0);
+	OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normalize(normal)); OutRough=saturate(roughnessFactor); OutMetal=saturate(metalnessFactor); OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0;
+}
+}

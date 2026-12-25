@@ -1,0 +1,4 @@
+# Widok z góry w wielu miejscach trasy: czy auto zawsze widać: gora.sh <nazwa> <trasa> "<miejsca w m>" "<kamery 0-3>" [parametry...]. Arkusz: wiersz to miejsce, kolumna to kamera.
+cd "$(dirname "$0")/.."; N="$1"; T="$2"; read -ra S <<< "$3"; read -ra K <<< "$4"; shift 4; C=""; rm -f Saved/Bench/${N}_[0-9][0-9].png; for s in "${S[@]}"; do for k in "${K[@]}"; do C="$C${C:+|}drift.Cam $k,drift.Drive $s;0;0;22;9;0.35;1.1"; done; done
+WARM=${WARM:-5} EVERY=${EVERY:-1.8} LIMIT=${LIMIT:-160} MANY=3 bash Tools/try.sh "$N" -1 "$C" -DriftTrack=$T -DriftMode=free -DriftQuality=REALISTIC -DriftUp=quality "$@" 2>&1 | grep -E "kod|Error:"; F=(); for f in Saved/Bench/${N}_[0-9][0-9].png; do F+=("C:/UE5/DriftApex/$f"); done
+"/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup -P Tools/sheet.py -- C:/UE5/DriftApex/Saved/Bench/$N.png ${#K[@]} ${SZER:-480} "${F[@]}" 2>&1 | grep -i error; ls Saved/Bench/$N.png

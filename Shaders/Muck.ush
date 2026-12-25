@@ -1,0 +1,41 @@
+// Brud na aucie: kurz, błoto i śnieg spod kół oraz krople deszczu. Liczby podaje gra (MPC_Drift): Dirt = błoto lub kurz, śnieg, osad na szybach, smugi po wycieraczkach.
+#pragma once
+#include "/DriftApex/Dax.ush"
+namespace Dax {
+struct FMuck { float a, h, ro; float3 c; };
+float MuckHash(float2 p) { return frac(sin(dot(p, float2(12.98, 78.2))) * 43758.5); }
+/** Obwód nadwozia rozwinięty w pasek, więc wzór nie rozciąga się na zderzakach i nie jest lustrzany; powtarza się co L, dlatego nie ma szwu z przodu. */
+float2 MuckWrap(float3 p, float3 n, float2 ends, out float L)
+{
+	const float ax = abs(p.x), s = clamp(p.z * 4, -1, 1), e = max(0, .88 - ax); L = 2 * (ends.x - ends.y) + 3.52; return abs(n.y) > .6 ? p.xz + float2(0, 7.3) : float2(p.x > 0 ? p.z + s * e : 2 * ends.y - p.z - 1.76 - s * e, p.y);
+}
+float4 MuckN(float2 q, float f, float L, float aw) { const float k = max(1, round(f * L)) / L; return TXG(tNoise, q * k, float2(aw * k * 1.6, 0), float2(0, aw * k * 1.6)); }
+/** Rozbryzgi: krople w komórkach, den to część zajętych. */
+float Spat(float2 q, float den, float w) { const float2 i = floor(q), f = frac(q) - .5; const float k = MuckHash(i), r = .06 + .26 * MuckHash(i + 3.7) * MuckHash(i + 11.3); const float2 d = f - (float2(MuckHash(i + 1.3), MuckHash(i + 7.9)) - .5) * .45; return step(k, den) * smoothstep(r + w, r - w, length(d * float2(1, .82))); }
+/** p, n: miejsce i normalna w układzie auta; axles: oś przednia i tylna; ends: przód i tył nadwozia. */
+FMuck Muck(float3 p, float3 n, float2 axles, float2 ends, float4 D, float3 C, float aw)
+{
+	FMuck o; o.a = o.h = 0; o.ro = .9; o.c = C; const float A = max(D.x, D.y); if (A < .004) return o;
+	const bool bSnow = D.y > D.x; const float ax = abs(p.x); float L; const float2 q = MuckWrap(p, n, ends, L); const float a = MuckN(q, 1.1, L, aw).r, b = MuckN(q + 3.1, 4.7, L, aw).g, c = MuckN(q, 15., L, aw).b;
+	// wachlarze za kołami, dół boków, tył i nos
+	const float2 d1 = float2(axles.x - p.z, p.y - .34), d2 = float2(axles.y - p.z, p.y - .34); const float f1 = smoothstep(1.15, .25, length(d1 * float2(.8, 1.3))) * smoothstep(-.3, .12, d1.x), f2 = smoothstep(1., .2, length(d2 * float2(.8, 1.2))) * smoothstep(-.3, .12, d2.x), fan = max(f1, f2) * smoothstep(.4, .7, ax);
+	const float2 dw = f1 > f2 ? d1 : d2; const float ray = TXL(tNoise, float2(atan2(dw.y, dw.x) * 1.9, length(dw) * .22 + (p.x > 0 ? 0 : .5)), clamp(log2(aw * 900), 0, 7)).r;
+	float m = max(fan, .72 * smoothstep(1.02, .18, p.y)); m = max(m, smoothstep(axles.y - .35, axles.y - .75, p.z) * smoothstep(1.2, .55, p.y)); m = max(m, .8 * smoothstep(axles.x + .45, axles.x + .85, p.z) * smoothstep(.85, .3, p.y)); m *= lerp(1, .45, smoothstep(.5, .85, n.y));
+	const float am = A * m, base = am * 1.2 + (a - .5) * .42 + (b - .5) * .36 + (c - .5) * .30 + (ray - .5) * .45 * fan, k = smoothstep(.40, .60, base) * smoothstep(0, .12, am);
+	const float den = saturate(am * 1.15) * .62, near = smoothstep(.0060, .0016, aw), sp = lerp(den * .16, max(max(Spat(q * 46, den * .55, aw * 46), Spat(q * 97 + 5.3, den, aw * 97)), Spat(q * 21 + 1.7, den * .22, aw * 21)), near) * smoothstep(.01, .08, am);
+	if (bSnow) { o.a = max(k * .97, sp * .9); o.c = float3(.80, .83, .88) * (.80 + .28 * b); o.ro = .88; o.h = (k * (.35 + 1.1 * b + .5 * c) + sp * .6) * .0026; return o; }
+	// cienka warstwa kurzu leży wszędzie, grudy tylko tam, gdzie błota jest dużo; świeże jest ciemne i błyszczy, cienkie wysycha na jasno
+	const float film = saturate(am * 1.05) * (.35 + .75 * a) * (.7 + .5 * c) * .80, thick = smoothstep(.55, .95, base); o.a = max(max(k * .95, sp * .93), film); const float3 dry = C * 1.9 + .022; o.c = lerp(dry, C * (.55 + .8 * b), max(k * lerp(.45, 1, thick), sp * .7)); o.ro = lerp(.88, lerp(.72, .42, saturate(D.x - .35)), thick); o.h = (k * (.30 + .9 * b + .4 * c) + sp * .55) * .0017; return o;
+}
+/** Krople na mokrym aucie: na wierzchu stoją, po bokach spływają. xy to nachylenie powierzchni kropli, z krycie. */
+float3 Beads(float2 q, float up, float aw, float t, float amt)
+{
+	float3 o = 0; if (amt < .01) return o; const float n1 = smoothstep(.0032, .0010, aw);
+	if (n1 > 0) for (int k = 0; k < 2; k++) { const float s = k ? .0062 : .0115; const float2 u = q / s + k * 7.7, i = floor(u), f = frac(u) - .5; const float h = MuckHash(i + k * 3.1), g = frac(t * .05 + h * 7.3), r = .14 + .30 * MuckHash(i + 5.1) * smoothstep(0, .3, g) * smoothstep(1, .93, g); const float2 d = (f - (float2(MuckHash(i + 1.3), MuckHash(i + 7.9)) - .5) * .4) / r; const float l = dot(d, d); if (l < 1 && h < .62 * amt) o = float3(d * .85, 1) * n1; }
+	if (up < .75)
+	{
+		const float n2 = smoothstep(.0060, .0020, aw), w = .031; const float i = floor(q.x / w), h = MuckHash(float2(i, 3.7)), fx = (q.x / w - i) - .5 - (TXL(tNoise, float2(q.y * .9 + h * 9, h), 2).r - .5) * .7; const float y = 1.5 - frac(t * (.10 + .16 * h) + h * 5.3) * 1.7, dy = q.y - y, head = smoothstep(.0045, .0030, length(float2(fx * w, dy * .7))), tail = step(0, dy) * smoothstep(.42 * h + .08, 0, dy) * smoothstep(.0019, .0010, abs(fx * w)); const float m = max(head, tail * .8) * n2 * step(h, amt) * smoothstep(.85, .4, up); if (m > o.z) o = float3(clamp(fx * w / .004, -1, 1) * .8, 0, m);
+	}
+	return o;
+}
+}

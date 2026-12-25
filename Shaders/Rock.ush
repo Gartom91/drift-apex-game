@@ -1,0 +1,27 @@
+// Głazy z Tools/rocks.py: skała rzutowana z trzech stron w układzie świata, więc skala faktury nie zależy od wielkości głazu.
+#pragma once
+#define DAX_NT 1
+#define DAX_NS 1
+#define DAX_NH 1
+#include "/DriftApex/Engine.ush"
+/** Vc: x = wypukłość (0 zagłębienie, 1 krawędź), y = pęknięcie. World w cm. */
+void DaxRock(Texture2D Cm, SamplerState Cs, Texture2D Nm, SamplerState Ns, Texture2D No, SamplerState NoS, float3 World, float3 Nw, float3 Vc, float3 Org, out float3 C, out float3 N, out float Rough)
+{
+	const float3 p = World * .01; float3 w = pow(abs(Nw), 4); w /= w.x + w.y + w.z; const float rnd = frac(dot(Org, float3(.0137, .0171, .0091))); float3 c = 0, n = 0; float ro = 0, ao = 0; const float2 U[3] = {p.yz, p.xz, p.xy}; const float3 A[3] = {float3(0, 1, 0), float3(1, 0, 0), float3(1, 0, 0)}, B[3] = {float3(0, 0, 1), float3(0, 0, 1), float3(0, 1, 0)};
+	for (int i = 0; i < 3; i++)
+	{
+		const float2 u = U[i] * .55 + rnd * 3.7, v = U[i] * 2.3 + rnd; const float3 a = Texture2DSample(Cm, Cs, u).rgb, a2 = Texture2DSample(Cm, Cs, v).rgb; const float4 h = Texture2DSample(Nm, Ns, u), h2 = Texture2DSample(Nm, Ns, v); c += w[i] * a * a * (.45 + 1.6 * dot(a2 * a2, float3(.3, .6, .1)) / .13 * .55); n += w[i] * ((h.x * 2 - 1 + (h2.x * 2 - 1) * .7) * A[i] + (h.y * 2 - 1 + (h2.y * 2 - 1) * .7) * B[i]); ro += w[i] * h.z; ao += w[i] * h.w * lerp(1, h2.w, .6);
+	}
+	const float3 m1 = Texture2DSample(No, NoS, p.xy * .11 + p.z * .07 + rnd).rgb, m2 = Texture2DSample(No, NoS, p.xz * .43 + p.y * .31).rgb, m3 = Texture2DSample(No, NoS, p.yz * 1.9 + p.x * .9).rgb; const float g = dot(c, float3(.3, .6, .1));
+	// andezyt: szary z ciepłym nalotem, każdy głaz trochę inny
+	c = lerp(g * float3(1.13, 1., .84), c, .38) * lerp(.80, 1.35, rnd) * (.75 + .5 * m1.r); c *= lerp(.38, 1.22, Vc.x) * (1 - .55 * Vc.y) * lerp(.65, 1, ao);
+	// porosty: jasne, szarozielone plamy na wypukłościach; zacieki od góry
+	const float li = smoothstep(.58, .70, m2.g * .6 + m3.r * .4 + .10 * (Vc.x - .5)) * smoothstep(.35, .65, m1.g + .1); c = lerp(c, float3(.24, .245, .19) * (.7 + .6 * m3.g), li * .55);
+	// mech: od góry i w zagłębieniach, z postrzępionym brzegiem
+	const float mo = smoothstep(.46, .66, Nw.z * .42 + m1.b * .34 + m2.r * .22 + m3.b * .12 - .22 * (Vc.x - .5) - .06); c = lerp(c, lerp(float3(.028, .036, .010), float3(.085, .095, .022), m3.g * .6 + m2.b * .5), mo * .92);
+	C = c; N = normalize(Nw + n * lerp(.75, .40, mo)); Rough = saturate(lerp(.62 + .34 * ro, .95, mo));
+#ifdef DAX_SNOW
+	// zima: czapa śniegu z miękkim, postrzępionym brzegiem i śnieg w pęknięciach
+	{ const float s = smoothstep(.34, .52, N.z * .52 + Nw.z * .22 + (m2.r - .5) * .32 + (m3.g - .5) * .20 - .10 * (Vc.x - .5)); C = lerp(c * .9, float3(.79, .82, .87) * (.86 + .2 * m3.b), s); N = normalize(lerp(N, normalize(Nw + float3(m2.g - .5, m3.r - .5, 0) * .35), s)); Rough = lerp(Rough, .90, s); }
+#endif
+}

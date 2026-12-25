@@ -1,0 +1,31 @@
+// Szyby aut z Tools/car.py: przyciemnione szkło, pajęczyna pęknięć, osad po jeździe i krople deszczu. Kształt robi geometria.
+#pragma once
+#define DAX_NT 6
+#define DAX_NS 4
+#define DAX_NH 1
+#define DAX_WET 0.0
+#define DAX_SUN float3(0, 1, 0)
+#define DAX_ZO Zo
+#include "/DriftApex/Dax.ush"
+#include "/DriftApex/Muck.ush"
+namespace Dax {
+float crack(float3 p,float4 k){ float2 d=float2(p.x-k.x,(p.z-k.z)*.8-(p.y-k.y)*.75); float r=length(d); if(r>.95*k.w+.12) return 0.; float a=atan2(d.y,d.x)/6.28318,n=13.,w=max(fwidth(r),.0008); float j=TX(tNoise,float2(floor(a*n)*.137,r*.35)).r-.5,f=frac(a*n+j*.55),l=min(f,1.-f)/n*6.28318*r,rays=smoothstep(.0016+w,.0004,l)*smoothstep(.95*k.w+.1,.12,r); float q=r*11.+2.2*TX(tNoise,float2(a*2.7,.4)).g+floor(a*n)*.37,g=abs(frac(q)-.5)*2.,ring=smoothstep(.09+w*22.,.02,1.-g)*smoothstep(.42*k.w+.1,.05,r)*step(.35,TX(tNoise,float2(floor(a*n)*.31,floor(q)*.23)).b); return min(1.,rays+ring+smoothstep(.05,.02,r)*.6); }
+/** Ile sekund temu pióro wycieraczki przeszło po tym miejscu przedniej szyby; 1000 poza polem wycieraczek. W: oś obrotu i dwa kierunki w płaszczyźnie szyby. */
+float Wiped(float3 p, float3x3 W0, float3x3 W1, float4 Wip)
+{
+	float age = 1e3; for (int i = 0; i < 2; i++) { const float3x3 W = i ? W1 : W0; const float3 d = p - W[0]; const float2 s = float2(dot(d, W[1]), dot(d, W[2])); const float r = length(s), x = (atan2(s.y, s.x) - .1) / 1.62; if (r > .075 && r < .462 && x > 0 && x < 1) { const float t1 = Wip.y / 6.28318 * acos(1 - 2 * x), t2 = Wip.y - t1, t = min(Wip.x, Wip.y); age = min(age, t >= t2 ? Wip.x - t2 : t >= t1 ? Wip.x - t1 : Wip.x + Wip.y - t2); } }
+	return age;
+}
+/** Wip = czas od ruszenia wycieraczek, czas przejazdu, deszcz, osad w polu wycieraczek. */
+float3 GlassShade(Texture2D NoiseIn, float3 WP, float3 LPu, float3 Nu, float3 LNu, float3 Cam, float3 AXu, float3 AYu, float4 Live, float4 Dirt, float4 DirtC, float4 Wip, float4 Air, float Zo, float3x3 W0, float3x3 W1, float Time, out float3 OutN, out float Rough, out float Alpha)
+{
+	tNoise = NoiseIn; const float3 LP = FromUE(LPu) * .01, LN = FromUE(LNu), P = FromUE(WP - Cam) * .01, AX = FromUE(AXu), AY = FromUE(AYu), p = LP - float3(0, 0, DAX_ZO); float3 N = normalize(FromUE(Nu)), c = float3(.0030, .0040, .0044); const float aw = clamp(length(fwidth(p)) * .62, .0002, .004); Rough = .03; Alpha = p.z < -.35 ? .72 : lerp(.42, .70, smoothstep(1.162, 1.242, p.y) * step(0, p.z));
+	const bool bScreen = p.z > 0 && LN.z > .2; const float2 q = abs(LN.y) > .6 ? p.xz : abs(LN.z) > abs(LN.x) ? p.xy : p.zy; const float3 T = abs(LN.y) > .6 || abs(LN.z) > abs(LN.x) ? AX : cross(AX, AY);
+	const float age = bScreen ? Wiped(p, W0, W1, Wip) : 1e3;
+	// osad: cienka mgiełka z zaciekami, na przedniej szybie starta przez wycieraczki
+	{ const float A = max(Dirt.x, Dirt.y), film = bScreen && age < 900 ? Wip.w : Dirt.z, n1 = TX(tNoise, q * 2.3).r, n2 = TX(tNoise, q * 11.).g, n3 = TX(tNoise, q * 37.).b, cov = smoothstep(.50, .78, film * .80 + (n1 - .5) * .3 + (n2 - .5) * .5 + (n3 - .5) * .45) * smoothstep(0, .08, film) * .85 + film * .16 * n1; const float3 dc = Dirt.y > Dirt.x ? float3(.74, .78, .84) : DirtC.rgb * 1.6 + .02 * A; c = lerp(c, dc, cov); Alpha = lerp(Alpha, 1, cov); Rough = lerp(Rough, .9, cov); }
+	{ const float3 b = Beads(q, LN.y, aw, Time, Air.y * .9 * (age < 900 ? saturate(age / 1.5) * .85 : 1)); N = normalize(N + (T * b.x + AY * b.y) * .75 * b.z); c += .05 * b.z; Alpha = saturate(Alpha + .10 * b.z); }
+	if (Live.w > .01 && p.z > -.2 && LN.z > .2) { const float ck = crack(p, Live) * .75; c = lerp(c, float3(.62, .66, .68), ck); Alpha = lerp(Alpha, 1, ck); }
+	OutN = ToUE(N); return max(c, 0);
+}
+}

@@ -1,0 +1,17 @@
+// Dane dla DLSS Ray Reconstruction przy śledzeniu ścieżek. Silnik zapisuje barwę, połysk i kierunek powierzchni w osobnych teksturach, a wtyczka DLSS szuka ich w GBufferze, którego wtedy nikt nie wypełnia.
+// Bez nich odszumianie zgaduje i rozmazuje wszystko, co jest w teksturach: pasy na jezdni, liście, napisy.
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/DeferredShadingCommon.ush"
+Texture2D DiffuseT;
+Texture2D SpecularT;
+Texture2D NormalT;
+Texture2D<float> RoughT;
+int2 Corner;
+void MainPS(float4 At : SV_POSITION, out float4 A : SV_Target0, out float4 B : SV_Target1, out float4 C : SV_Target2)
+{
+	const int3 p = int3(int2(At.xy) - Corner, 0); const float3 d = max(DiffuseT.Load(p).rgb, 0), s = max(SpecularT.Load(p).rgb, 0), n = NormalT.Load(p).xyz;
+	// barwa odbicia ponad to, co daje zwykły niemetal, należy do metalu
+	const float3 m = max(s - .08, 0); const float3 base = d + m * (1 + .08 / max(max3(s.r, s.g, s.b), .08)); const float k = saturate(dot(m, 1) / max(dot(base, 1), 1e-4));
+	A = float4(EncodeNormal(dot(n, n) > .01 ? normalize(n) : float3(0, 0, 1)), 0);
+	B = float4(k, saturate(dot(s, 1. / 3) / .08), RoughT.Load(p), EncodeShadingModelIdAndSelectiveOutputMask(SHADINGMODELID_DEFAULT_LIT, 0)); C = float4(saturate(base), 1);
+}

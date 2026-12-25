@@ -1,0 +1,26 @@
+// Dalekie góry: skała ze skanu w skali dziesiątek metrów, warstwy i śnieg leżący na półkach. Oryginał rozciągał szum w pionie, przez co ściany wyglądały jak pocięty lód.
+#pragma once
+#include "/DriftApex/Dax.ush"
+namespace Dax {
+float3 FarTri(float3 n) { float3 w = pow(abs(n), 5); return w / (w.x + w.y + w.z); }
+float4 FarTex(Texture2D t, float3 p, float3 w) { return TX(t, p.zy) * w.x + TX(t, p.xz) * w.y + TX(t, p.xy) * w.z; }
+float3 FarNor(Texture2D t, float3 p, float3 w) { const float2 x = TX(t, p.zy).xy * 2 - 1, y = TX(t, p.xz).xy * 2 - 1, z = TX(t, p.xy).xy * 2 - 1; return float3(y.x * w.y + z.x * w.z, x.y * w.x + z.y * w.z, x.x * w.x + y.y * w.y); }
+/** far: 0 blisko drogi, 1 na dalekich zboczach. Snow: wysokość granicy śniegu w metrach, 1e5 bez śniegu. Zwraca normalną w układzie gry. */
+float3 Peaks(Texture2D R, Texture2D Rn, float3 p, float3 n, float far, float3 tint, float Snow, inout float3 c, inout float rough)
+{
+	if (far <= .001) return n;
+	const float3 w = FarTri(n), a = p / 23., b = p / 71. + .37, d = p / 240. + .11; const float4 n0 = TX(tNoise, p.xz * .0031), n1 = TX(tNoise, p.xz * .017), n2 = TX(tNoise, p.xz * .071);
+	const float4 A = FarTex(R, a, w), B = FarTex(R, b, w), D = FarTex(R, d, w); const float steep = smoothstep(.16, .42, 1 - n.y + (n1.g - .5) * .16);
+	const float3 N = normalize(n + (FarNor(Rn, a, w) * .7 + FarNor(Rn, b, w) * 1.1 + FarNor(Rn, d, w) * 1.2) * far * lerp(.35, 1, steep));
+	// warstwy skał: pochylone, o różnej grubości, ciemniejsze szczeliny
+	const float h = p.y + dot(p.xz, float2(.13, .09)) + (n1.r - .5) * 14 + (n0.g - .5) * 46, st = TX(tNoise, float2(h * .0021, .37)).r, s2 = TX(tNoise, float2(h * .0113, .71)).g; const float cav = saturate(B.a * .62 + D.a * .5 + A.a * .25 - .22);
+	float3 rock = (sq(A.rgb) * .55 + sq(B.rgb) * .75 + sq(D.rgb) * .5) * tint * (.62 + .75 * st) * (.78 + .45 * s2) * lerp(.45, 1.18, cav); rock = lerp(rock, dot(rock, .3333), .25);
+	c = lerp(c, rock, steep * far); rough = lerp(rough, .92, far);
+	if (Snow < 9e4)
+	{
+		const float lvl = (p.y - Snow + (n0.r - .5) * 90 + (n1.g - .5) * 40) / 130, shelf = N.y * .72 + n.y * .28; // im wyżej, tym na bardziej stromych ścianach się trzyma
+		const float k = smoothstep(-.05, .06, shelf - lerp(.98, .52, saturate(lvl * .5 + .5)) + (B.a - .5) * .22 + (n2.b - .5) * .10) * smoothstep(-.75, .1, lvl); c = lerp(c, float3(.80, .84, .90) * (.90 + .14 * n1.b), k * max(far, .6)); rough = lerp(rough, .55, k * far);
+	}
+	return N;
+}
+}

@@ -1,0 +1,21 @@
+# tworzone przez silnik i skrypty
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+Export/
+__pycache__/
+.vs/
+*.sln
+# gotowe zasoby silnika, bryły i siatki tras (ok. 8 GB): powstają z Tools
+Content/Drift/**/*.uasset
+Content/Drift/*.dat
+Content/Drift/*.hit
+Tools/reference.bin
+# wtyczki NVIDIA pobiera się osobno, ich licencja nie pozwala umieścić ich tutaj
+Plugins/
+# ścieżki z tego komputera
+Tools/sciezki.local.sh
+Shaders/Gen/
+*.pdb

@@ -1,0 +1,63 @@
+// Drobne detale nakładane tylko w wersji UE na materiały z oryginału. Obrazy rysuje Tools/detail.py, miejsca wstawienia są w Tools/shaders.mjs (tabela UE).
+#pragma once
+namespace Dax {
+float dh(float n) { return frac(sin(n * 91.345) * 47453.5453); }
+float2 dn(float4 t) { return t.xy * 2 - 1; }
+/** Ile metrów świata mieści się w pikselu: detale mniejsze od piksela mają gasnąć, a nie migotać. */
+float Px(float2 p) { float2 a, b; dXY(p, a, b);
+#if DAX_RT
+	if (!DaxRt::bNear) return .02;
+#endif
+	 return max(length(a), length(b)); }
+/** Losowe przesunięcia kafla jak w oryginale (ut), ale z podanymi pochodnymi. */
+float4 Ut(Texture2D t, float2 p, float2 dx, float2 dy) { const float k = TXL(tNoise, p * .021, 0).r * 14, i = floor(k), w = smoothstep(.3, .7, k - i); const float2 a = sin(float2(3, 7) * i) * 3.1, b = sin(float2(3, 7) * (i + 1)) * 3.1; float4 A = 0, B = 0; if (w < 1) A = TXG(t, p + a, dx, dy); if (w > 0) B = TXG(t, p + b, dx, dy); return lerp(A, B, w); }
+/** Prawdziwa głębia z bliska: przesuwa punkt po powierzchni tak, jakby wysokość z tekstury (alfa) wystawała. depth w metrach, scale: okresy na metr. */
+float2 Relief(Texture2D t, float2 wp, float scale, float depth)
+{
+	const float3 v = cameraPosition - vWPos; const float D = length(v), k = smoothstep(11, 5, D); if (k <= 0 || DAX_ONE) return 0; const float2 dx = DAX_PX.xz * scale, dy = DAX_PY.xz * scale, dir = -(v.xz - dot(v, vNormal) * vNormal.xz) / max(dot(v, vNormal), D * .34) * depth * k * smoothstep(.55, .85, vNormal.y); float2 o = 0; float z = 0, hp = 0, zp = 0; const int n = 8;
+	for (int i = 0; i < n; i++) { const float q = (i + ign(gl_FragCoord) * .6) / n, h = 1 - Ut(t, (wp + dir * q) * scale, dx, dy).a; if (q >= h) { const float a = q - h, b = max(hp - zp, 1e-4); return dir * lerp(zp, q, b / (a + b)); } zp = q; hp = h; } return dir;
+}
+/** Luźne kamyki. dens 0..1; dwie warstwy w różnej skali, żeby wzór się nie powtarzał. */
+void Stones(Texture2D T, float2 wp, float dens, float3 tint, inout float3 c, inout float r, inout float2 n)
+{
+	if (dens <= .01 && !DAX_IDLE) { DAX_SKIP(3, 0) return; } const float fd = smoothstep(.016, .004, Px(wp)); if (fd <= 0) { DAX_SKIP(2, 0) c = lerp(c, tint, dens * .12); return; }
+	for (int i = 0; i < 2; i++) { const float2 p = i ? float2(wp.y, -wp.x) / 1.27 + .37 : wp / 2; const float4 a = TX(T, p); const float on = smoothstep(1 - dens, 1.06 - dens, a.a) * step(.06, a.a) * fd; float2 q = dn(a) / .7; if (i) q = float2(-q.y, q.x); c *= a.a < .06 ? lerp(1, a.b, dens * fd * .9) : 1; c = lerp(c, tint * lerp(.35, 1.65, a.b) * lerp(float3(1.12, 1, .84), float3(.94, 1, 1.05), frac(a.b * 7.3)), on); n = lerp(n, q, on); r = lerp(r, .82, on); }
+}
+/** Asfalt: pęknięcia, smoła, prostokątne łaty, polerowane ślady kół, plamy oleju. */
+void Worn(Texture2D T, float2 wp, float d, float s, float hw, float4 nz, float4 nf, float agg, inout float3 as, inout float h, inout float rgh, inout float2 nr)
+{
+	const float ad = abs(d), px = Px(wp);
+	{ // łata co kilkadziesiąt metrów: równo wycięty prostokąt nowszego asfaltu z zalaną krawędzią
+		const float c = floor(s / 27); if (dh(c + 7) > .42) { const float2 ct = float2((dh(c + 1.3) - .5) * hw * 1.25, (c + .2 + .6 * dh(c + 2.7)) * 27), hf = float2(.4 + .8 * dh(c + 4.1), .7 + 3.1 * dh(c + 5.9)), q = abs(float2(d, s) - ct) - hf; const float e = max(q.x, q.y) + (nf.g - .5) * .035, in_ = smoothstep(.008 + px, -.008 - px, e), seam = smoothstep(.026 + px, .010, abs(e + .004)) * (.6 + .4 * nf.r); as = lerp(as, as * lerp(.56, .72, dh(c)) + .004 * agg, in_); rgh -= .06 * in_; as = lerp(as, .017, seam * .85); rgh = lerp(rgh, .50, seam); nr *= 1 - .7 * seam; }
+	}
+	const float4 w = Ut(T, wp / 6, DAX_PX.xz / 6, DAX_PY.xz / 6); const float edge = smoothstep(1.3, .1, hw - ad), lane = abs(ad - hw * .5), track = smoothstep(.5, .1, abs(lane - .78)), lv = saturate(.12 + 1.5 * (nz.g * .55 + nf.r * .45 - .36) + .30 * edge + .10 * track), th = lerp(.70, .10, lv);
+	const float ck = smoothstep(th, th + .22, w.b), tar = w.a * smoothstep(.50, .62, nz.r + nf.b * .2); const float2 g = dn(w);
+	as *= lerp(1, .80, smoothstep(th * .4, th, w.b)); as = lerp(as, lerp(float3(.010, .0095, .009), float3(.085, .072, .054), smoothstep(.48, .66, nf.b)), ck * .92); rgh = lerp(rgh, .97, ck); nr = nr * (1 - .6 * ck) + g * 1.7 * lerp(.15, 1, max(lv, tar)); h -= ck * .25;
+	as = lerp(as, float3(.0125, .0122, .0125) * (.8 + .6 * nf.b), tar * .92); rgh = lerp(rgh, .66 + .15 * nf.g, tar); h = lerp(h, .55, tar * .8);
+	{ const float st = TX(tNoise, float2(d * 5.3, s * .11)).r, sp = TX(tNoise, wp * 1.35 + .3).g, oil = smoothstep(.60, .72, sp * .62 + nf.b * .42) * smoothstep(.75, .15, lane) ; as *= 1 - .30 * track * smoothstep(.45, .75, st); rgh -= .10 * track * st; as *= 1 - .34 * oil; rgh -= .16 * oil; }
+}
+/** Ocynkowana bariera: kryształy cynku, rysy, zakładki co 4 m, śruby, rdza ze ściekami i czarne ślady opon. uv: metry wzdłuż i po obwodzie profilu. */
+void Zinc(Texture2D T, float2 uv, float broad, inout float3 c, inout float r, inout float m, out float2 n, out float hb)
+{
+	const float px = Px(uv), near = smoothstep(.006, .0015, px); const float4 a = TX(T, uv), b = TX(T, uv * float2(.31, .43) + .21), k = TX(T, uv * float2(.12, 1.7) + .6); n = 0; hb = (TX(tNoise, uv * float2(.23, .8)).r - .5) * .0045 + (a.a - .5) * .00025 * near; float ao = 1;
+	c *= lerp(.94, .62 + .62 * a.r, near) + .16 * (b.r - .5); r = .34 + .20 * a.r + .12 * b.b; const float sc = max(a.g * near, k.g * smoothstep(.5, .7, b.b)); c = lerp(c, .62, sc * .55); r = lerp(r, .28, sc * .6);
+	// zakładka blach i śruby
+	const float jx = frac(uv.x / 4 + .37) * 4 - 2, lap = smoothstep(.003 + px, 0, abs(jx)); ao *= 1 - .75 * lap - .30 * smoothstep(.05, 0, jx) * step(0, jx); n.x += smoothstep(.006 + px, 0, abs(jx - .003)) * 1.2;
+	float bolt = 0, stain = 0; { const float2 g = float2(abs(jx) - .055, abs(uv.y - .21) - (abs(uv.y - .21) > .085 ? .125 : .045)); const float px2 = glmod(glmod(uv.x, 20) - 1 + 1.5, 3) - 1.5; const float2 L[2] = {float2(g.x * sign(jx), g.y * sign(uv.y - .21)), float2(px2, uv.y - .21)}; for (int i = 0; i < 2; i++) { const float R = i ? .017 : .0115, q = length(L[i]); if (q < R * 1.8) { const float in_ = smoothstep(R + px, R - px, q); n = lerp(n, L[i] / R * 1.3 * smoothstep(.35, 1, q / R), in_); bolt = max(bolt, in_); ao *= 1 - .6 * smoothstep(R * 1.8, R, q) * (1 - in_); } stain = max(stain, smoothstep(.016, .002, abs(L[i].x + (b.b - .5) * .03)) * step(L[i].y, 0) * smoothstep(-.16, -.01, L[i].y)); } }
+	// rdza: ostre, postrzępione brzegi zamiast rozmytych plam, pod śrubami i zakładkami zacieki
+	const float rv = a.b * .55 + b.b * .45, need = lerp(.84, .52, saturate(broad * .85 + stain * .42 + smoothstep(.10, 0, uv.y) * .30 + .25 * smoothstep(.03, 0, abs(jx)))), rs = smoothstep(need, need + .035, rv), halo = smoothstep(need - .13, need, rv); c = lerp(c, c * float3(.80, .62, .45), halo * .6); c = lerp(c, lerp(float3(.055, .021, .009), float3(.23, .095, .034), saturate(a.a * 1.3 - .15 + .3 * a.r)), rs); r = lerp(r, .92, rs); m *= 1 - .95 * rs; hb += rs * (a.a - .4) * .0016;
+	c = lerp(c, .016, smoothstep(.62, .74, k.b) * smoothstep(.55, .35, abs(uv.y - .13) * 6) * .6); { const float mud = smoothstep(.16, 0, uv.y + (b.b - .5) * .22) * .7; c = lerp(c, float3(.105, .085, .062) * (.6 + .8 * a.b), mud); r = lerp(r, .93, mud); m *= 1 - mud; } c *= ao; m *= lerp(1, .6, bolt * rs);
+}
+/** Krawężnik z betonowych segmentów: łuszcząca się farba, spoiny co metr, ślady opon. */
+void Kerb(Texture2D Cc, Texture2D Cn, Texture2D G, float2 uv, float2 wp, out float3 c, out float r, out float2 n)
+{
+	const float px = Px(uv); const float4 a = TX(Cc, uv / 1.7), an = TX(Cn, uv / 1.7), g = TX(G, uv * 2), n1 = TX(tNoise, wp * .35), n2 = TX(tNoise, uv * float2(1.3, 2.1)), st = TX(tNoise, uv * float2(.09, 6.)); float3 base = a.rgb * a.rgb * .95; base *= .7 + .6 * g.b;
+	const float red = smoothstep(.5 - px, .5 + px, frac(uv.x / 3.2)) * smoothstep(1, 1 - px, frac(uv.x / 3.2)), chip = n1.r * .34 + n1.g * .30 + n2.b * .22 + g.b * .22 + (1 - a.a) * .10, on = smoothstep(.640, .612, chip), rim = smoothstep(.612, .60, chip); float3 p = lerp(float3(.60, .58, .53), float3(.42, .034, .022), red) * (.80 + .22 * n2.r + .16 * g.b); p *= lerp(1, .78, smoothstep(.40, .62, chip)); c = lerp(base, p, on); r = lerp(.92, .58 + .25 * n2.g, on);
+	n = dn(an) * lerp(1.2, .55, on) + dn(g) * lerp(1.1, .5, on); c *= 1 - .5 * (on - rim); c = lerp(c, .021, smoothstep(.56, .70, st.r) * smoothstep(.02, .2, uv.y) * .72);
+	const float jx = abs(frac(uv.x) - .5) * 2, jn = smoothstep(1 - .018 - px * 2, 1 - .008, jx); c = lerp(c, .014, jn * .9); r = lerp(r, .97, jn); c *= .82 + .18 * smoothstep(1 - .06, 1 - .02, jx) + .18 * (1 - smoothstep(.85, 1, jx)); c = lerp(c, float3(.085, .070, .050), smoothstep(.10, .0, uv.y + (n2.r - .5) * .12) * .65);
+}
+/** Ziarno i rysy włoskowate na betonie. */
+void Plaster(Texture2D G, Texture2D W, float2 uv, inout float3 c, inout float2 n, inout float r) { const float fd = smoothstep(.006, .0012, Px(uv)); const float4 g = TX(G, uv * 2), w = TX(W, uv / 3.1 + .13), m = TX(tNoise, uv * .13); const float th = lerp(.75, .25, smoothstep(.40, .62, m.g)), ck = smoothstep(th, th + .2, w.b); c *= lerp(1, (.72 + .56 * g.b) * (.62 + .38 * g.a), fd * .8); c *= 1 - .72 * ck; n += dn(g) * .9 * fd + dn(w) * 1.1 * smoothstep(.40, .62, m.g); r = saturate(r + (g.b - .5) * .2); }
+/** Farba na słupkach i przedmiotach: ziarno, ryski i odpryski z ostrym brzegiem. */
+void Coated(Texture2D G, Texture2D M, float2 g, float sd, float kd, inout float3 c, inout float h, inout float r) { const float fd = smoothstep(.005, .0012, Px(g)); if (fd <= 0) { DAX_SKIP(2, 0) return; } const float4 a = TX(G, g * 2 + sd), m = TX(M, g * 1.1 + sd * 3); c *= lerp(1, .80 + .40 * a.b, fd); if (kd > 5.5 && kd < 10) { c = lerp(c, c * .55 + .06, m.g * .55 * fd); const float ch = smoothstep(.70, .72, m.b) * fd; c = lerp(c, float3(.12, .075, .045) * (.5 + a.b), ch); r = lerp(r, .9, ch); h -= ch * .5; } h += (a.a - .5) * .22 * fd; }
+}

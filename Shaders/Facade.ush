@@ -1,0 +1,78 @@
+// Ściany budynków w wersji UE: skany z drugiej paczki zamiast gładkich wzorów oryginału. Wywołania wstawia Tools/shaders.mjs (tabela UE, bldg).
+// q: metry wzdłuż ściany i w górę od ziemi; barwę ściany (VC) materiał mnoży dopiero na końcu, więc miejsca bez farby dzielimy przez nią.
+#pragma once
+namespace Dax {
+/** Prawdziwa głębia fug, fal blachy i lameli: punkt przesuwa się po ścianie, jakby wysokość z alfy wystawała. depth w metrach, per: metry na kafel. */
+float2 WallRelief(Texture2D t, float2 q, float per, float depth)
+{
+	const float3 V = cameraPosition - vWPos; const float D = length(V), k = smoothstep(22, 10, D); if (k <= 0) { DAX_SKIP(1, 0) return 0; } const float3 a = DAX_PX, b = DAX_PY, N = vNormal; float2 u, v; dXY(q, u, v); if (DAX_ONE) return 0; const float det = dot(cross(a, b), N); if (abs(det) < 1e-12) return 0;
+	const float3 x = cross(b, N), y = cross(N, a), Tn = (x * u.x + y * v.x) / det, Bn = (x * u.y + y * v.y) / det; const float2 dir = -float2(dot(V, Tn), dot(V, Bn)) / max(dot(V, N), D * .22) * depth * k, dx = u / per, dy = v / per; float z = 0, hp = 0, zp = 0; const int n = 10; const float j = ign(gl_FragCoord) * .5;
+	for (int i = 0; i < n; i++) { const float s = (i + j) / n, h = 1 - TXG(t, (q + dir * s) / per, dx, dy).a; if (s >= h) { const float e = s - h, f = max(hp - zp, 1e-4); return dir * lerp(zp, s, f / (e + f)); } zp = s; hp = h; } return dir;
+}
+/** Zacieki od deszczu: cienkie, pionowe smugi o ostrych brzegach, każda innej długości. */
+float Runs(float2 q, float seed) { const float a = TX(tNoise, float2(q.x * 1.3, q.y * .035) + seed).g, b = TX(tNoise, float2(q.x * 4.1, q.y * .07) + seed * 1.7).b; return smoothstep(.55, .72, a * .62 + b * .38); }
+/** Cegła: dwa różne mury, fugi z głębią, wykwity soli, sadza i mech przy ziemi. */
+void Bricks(Texture2D A, Texture2D An, Texture2D D, Texture2D Dn, float2 q, float seed, inout float3 c, inout float r, inout float2 nv)
+{
+	const bool dk = frac(seed * 3.7) > .52; const float per = dk ? 1.62 : 1.22; const float2 dx = dFdx(q) / per, dy = dFdy(q) / per; float2 w = q; float4 a, n; if (dk) { w += WallRelief(D, q, per, .016); a = TXG(D, w / per, dx, dy); n = TXG(Dn, w / per, dx, dy); } else { w += WallRelief(A, q, per, .020); a = TXG(A, w / per, dx, dy); n = TXG(An, w / per, dx, dy); }
+	const float n1 = TX(tNoise, q * .05 + seed).r, n2 = TX(tNoise, q * .23 + seed * .3).g, n3 = TX(tNoise, w * 1.1).b; float3 k = a.rgb * a.rgb * (dk ? float3(2.5, 2.0, 1.8) : float3(1.30, 1.22, 1.15)); k *= (.66 + .60 * n1) * (.84 + .32 * n2) * lerp(1, n.a, .85) * lerp(.50, 1, smoothstep(.10, .48, a.a));
+	k = lerp(k, float3(.40, .385, .355) * (.7 + .5 * n3), smoothstep(.58, .74, n2 * .58 + n3 * .30 + .20 * smoothstep(1.8, .2, q.y)) * .30); k *= 1 - .45 * Runs(q, seed); k = lerp(k, float3(.050, .062, .024) * (.6 + .8 * n3), smoothstep(.62, .75, n2 * .5 + n3 * .3 + .38 * smoothstep(.9, 0, q.y)) * .75); c *= k; r = saturate(n.b * .95 + .04); nv = dn(n) * 1.7;
+}
+/** Drewno na zewnątrz: słoje, sęki, spękania wzdłuż włókien, wypłowienie i łuszcząca się bejca. q.x wzdłuż słojów; wd > 0: szerokość deski (wtedy są gwoździe i ciemna dolna krawędź). */
+void Board(Texture2D G, float2 q, float id, float seed, float wd, inout float3 c, inout float r, inout float2 nv, inout float h)
+{
+	const float2 o = float2(dh(id * 13.7 + 1) * 9, dh(id * 5.1 + 2) * 7), u = q + o; const float px = Px(q), fd = smoothstep(.0040, .0008, px), md = smoothstep(.020, .004, px); const float w1 = TX(tNoise, u * float2(.11, .6)).r, w2 = TX(tNoise, u * float2(.35, 1.9)).g;
+	// słoje: fale rozciągnięte wzdłuż deski, zagięte wokół sęków
+	const float2 kc = float2(frac(u.x * .43) - .5, 0) / .43, kq = float2(kc.x, (q.y - (wd > 0 ? wd * (.25 + .5 * dh(id * 3.3 + floor(u.x * .43))) : .03))); const float kn = dh(id * 7.7 + floor(u.x * .43) * 1.9) > .55 ? exp(-dot(kq * float2(9, 26), kq * float2(9, 26))) : 0; const float ph = (u.y + (w1 - .5) * .05 + (w2 - .5) * .012 + kn * .022) * 95, ring = .5 + .5 * sin(ph + 2.2 * sin(ph * .31)), fib = TX(tNoise, u * float2(.8, 23)).b, fin = TX(tNoise, u * float2(2.1, 71)).r;
+	const float ck = smoothstep(.70, .76, TX(tNoise, u * float2(.33, 6.1) + .4).g * .7 + fib * .3) * md, core = smoothstep(.55, .85, kn); float3 k = (.66 + .55 * dh(id * 2.3 + .7)) * lerp(1, .72 + .46 * ring, md) * lerp(1, .72 + .56 * fib, md) * lerp(1, .80 + .40 * fin, fd);
+	const float lum = dot(k, .3333), wx = smoothstep(.42, .66, TX(tNoise, q * .16 + seed).g * .6 + w2 * .4 + .12 * dh(id * 9.1)); k = lerp(k, lum * float3(1.55, 1.52, 1.46) + .02, wx * .42); k = lerp(k, k * float3(.30, .23, .18), core * .85); k *= 1 - .80 * ck; k *= .80 + .35 * TX(tNoise, q * .37 + seed).b;
+	const float e = .0035; const float hy = (sin((u.y + e) * 95 + 2.2 * sin((u.y + e) * 29)) - sin((u.y - e) * 95 + 2.2 * sin((u.y - e) * 29))) * .10; nv = float2(0, -hy) * md + float2((w2 - .5) * .10, (TX(tNoise, u * float2(.8, 23) + float2(0, .03)).b - fib) * .9) * fd; h = (fib * .12 - ck * .6) * md; r = saturate(.62 + .25 * wx + .12 * fib - .1 * core);
+	if (wd > 0) { const float2 a = float2(frac(q.x / .61 + .1) * .61 - .03, q.y - .035); const float nl = smoothstep(.0045 + px, .003, length(a)); k = lerp(k, float3(.10, .055, .03), nl); k *= 1 - .45 * smoothstep(.006, 0, abs(a.x)) * smoothstep(0, -.03, a.y) * .5; k *= lerp(.55, 1, smoothstep(-.002, .010, q.y)) * lerp(1, .55, smoothstep(wd - .035, wd, q.y)); }
+	c *= k;
+}
+/** Malowane drewno: gruba farba zakrywa słoje, na krawędziach i u dołu schodzi do szarego drewna. q.x wzdłuż słojów. */
+void Painted(Texture2D G, float2 q, float id, float seed, inout float3 c, inout float r, inout float2 nv, inout float h)
+{
+	const float2 u = q + float2(dh(id * 13.7 + 1) * 9, dh(id * 5.1 + 2) * 7); const float px = Px(q), fd = smoothstep(.0040, .0008, px), md = smoothstep(.020, .004, px); const float n0 = TX(tNoise, q * .23 + seed).g, n1 = TX(tNoise, u * float2(.7, 5.3)).g, fib = TX(tNoise, u * float2(.8, 23)).b, fin = TX(tNoise, u * float2(2.1, 71)).r;
+	const float z = n0 * .42 + n1 * .36 + fib * .22 * md + .05 * dh(id * 3.1), off = smoothstep(.635, .655 + px * .5, z), rim = smoothstep(.605, .635, z) * (1 - off); float3 k = (.90 + .20 * dh(id * 2.3 + .7)) * (.86 + .28 * n0) * lerp(1, .93 + .14 * fib, md) * lerp(1, .96 + .08 * fin, fd); k *= 1 + .18 * rim;
+	const float3 wood = float3(.215, .185, .150) * (.55 + .75 * fib) * (.8 + .4 * fin); c = lerp((dot(c, float3(.3, .55, .15))).xxx, c, .56) * 1.02; c = lerp(c * k, wood, off * .85); nv = float2((n1 - .5) * .10, (TX(tNoise, u * float2(.8, 23) + float2(0, .03)).b - fib) * .45) * fd + float2(0, (off - rim) * .12) * fd; h = (fib * .05 - off * .35) * md; r = lerp(.44 + .16 * n0, .88, off);
+}
+/** Tynk malowany: kolor ściany, pęknięcia, płaty odpadającej farby z ostrym brzegiem, zacieki i ochlapany dół. peel 0..1: ile farby odpadło. */
+void Render(Texture2D P, Texture2D Pn, Texture2D L, Texture2D Ln, Texture2D G, Texture2D W, float2 q, float seed, float H, float3 VC, float peel, inout float3 c, inout float r, inout float2 nv)
+{
+	const float2 o = frac(seed * float2(.731, .377)) * 5, u = (q + o) / 2.4; const float4 a = TX(P, u), n = TX(Pn, u), n1 = TX(tNoise, q * .09 + seed), n2 = TX(tNoise, q * .41 + seed * .7), g = TX(G, q * 2); const float fd = smoothstep(.006, .0012, Px(q)); float3 k = a.rgb * a.rgb / .50; k = lerp((dot(k, .3333)).xxx, k, .5) * (.74 + .38 * n1.r) * (.90 + .20 * n2.g); k *= lerp(1, (.80 + .40 * g.b) * (.75 + .25 * g.a), fd); nv = dn(n) * 1.1 + dn(g) * .7 * fd; r = saturate(n.b * .55 + .42);
+	// płaty bez farby: przy ziemi i pod rynnami jest ich więcej
+	const float dmp = smoothstep(1.5, .1, q.y) * .16 + smoothstep(H - 1.2, H, q.y) * .08, z = n1.g * .55 + n2.r * .33 + g.b * .05 * fd + dmp, th = lerp(.86, .50, peel), off = smoothstep(th, th + .012 + Px(q) * .4, z), rim = smoothstep(th - .035, th, z) * (1 - off); const float per = 1.9; const float2 w = q + WallRelief(L, q + o, per, .010) * step(.01, off + rim); const float4 l = TXG(L, (w + o) / per, dFdx(q) / per, dFdy(q) / per), ln = TX(Ln, (w + o) / per); const float3 lc = l.rgb * l.rgb;
+	const float paint = smoothstep(.06, .17, lc.r - lc.g * 1.15), rough0 = dot(lc, float3(.3, .5, .2)); const float3 flake = lerp(float3(.30, .285, .255) * (.45 + 1.7 * rough0) / max(VC, .06), (lc.r / .43).xxx * .86, paint); k = lerp(k * (1 + .25 * rim), flake * (.80 + .35 * n2.b), off); nv = lerp(nv, dn(ln) * 1.8, off); r = lerp(r, .93, off);
+	Plaster(G, W, q + o, k, nv, r); const float run = Runs(q, seed); const float wet = smoothstep(.42, .70, n1.r) * (H > 4 && VC.x > .55 ? .30 : 1); k *= 1 - .40 * run * wet * smoothstep(0, 1, q.y); k = lerp(k, k * float3(.80, .86, .70), run * wet * .4); const float low = smoothstep(1.1, .05, q.y + (n2.g - .5) * .9), spl = smoothstep(.62, .70, n2.b * .45 + g.b * .15 * fd + .55 * smoothstep(.75, .05, q.y)); k = lerp(k, k * float3(.52, .46, .37), low * .75); k = lerp(k, float3(.075, .060, .043) / max(VC, .06), spl * .55); r = lerp(r, .95, spl * .7); c *= k;
+}
+/** Płytki elewacyjne w drobne prążki; barwa z koloru ściany, pojedyncze płytki trochę inne. */
+void TileWall(Texture2D T, Texture2D Tn, float2 q, float seed, inout float3 c, inout float r, inout float2 nv)
+{
+	const float per = 2.4; const float2 w = q + WallRelief(T, q, per, .010); const float4 a = TXG(T, w / per, dFdx(q) / per, dFdy(q) / per), n = TX(Tn, w / per); const float row = floor(w.y / per * 6), id = dh(row * 3.1 + floor(w.x / per * 3 + frac(row * .5)) * 7.7 + seed), n1 = TX(tNoise, q * .06 + seed).r; float3 k = a.rgb * a.rgb / .045 * .80; k = lerp((dot(k, .3333)).xxx, k, .3); k *= (.86 + .28 * id) * (.75 + .45 * n1) * n.a; k *= 1 - .35 * Runs(q, seed); c *= k; r = saturate(n.b * .72 + .05 * id); nv = dn(n) * 1.5;
+}
+/** Beton z szalunku: spoiny, otwory po ściągach, włosowate pęknięcia. */
+void Cast(Texture2D C, Texture2D Cn, Texture2D G, Texture2D W, float2 q, float seed, inout float3 c, inout float r, inout float2 nv)
+{
+	const float2 o = floor(seed) * .31, u = q / 2.71 + o; const float4 a = TX(C, u), n = TX(Cn, u); const float n1 = TX(tNoise, q * .07 + seed).r, px = Px(q); float3 k = (a.rgb * a.rgb * 3.5) * (.72 + .5 * n1) * lerp(1, n.a, .6); nv = dn(n) * 1.3; r = saturate(n.b + .05); Plaster(G, W, q, k, nv, r);
+	const float2 f = abs(frac(q / float2(2.4, 1.5)) - .5) * float2(2.4, 1.5), j = float2(1.2, .75) - f; const float jn = smoothstep(.010 + px, .003, min(j.x, j.y)); k *= 1 - .60 * jn; const float2 h = f - float2(.6, .38); const float hl = smoothstep(.016 + px, .011, length(h)); k *= 1 - .8 * hl; nv += h / .013 * hl; k *= 1 - .22 * smoothstep(.006 + px, .001, abs(h.x)) * step(h.y, 0) * smoothstep(-.5, 0, h.y); k *= 1 - .45 * Runs(q, seed); c *= k;
+}
+/** Blacha falista: fale z głębią, rdza od krawędzi arkuszy i wkrętów, zacieki. */
+void Sheet(Texture2D I, Texture2D In, Texture2D M, float2 q, float seed, float gr, inout float3 c, inout float r, inout float m, inout float2 nv)
+{
+	const float per = 2.7; const float2 w = q + WallRelief(I, q, per, .026); const float4 a = TXG(I, w / per, dFdx(q) / per, dFdy(q) / per), n = TX(In, w / per), s = TX(M, q * float2(.9, .6) + seed); const float px = Px(q), n1 = TX(tNoise, q * .07 + seed).r, n3 = TX(tNoise, w * .9).g; float3 k = a.rgb * a.rgb * 8. * (.75 + .45 * n1) * lerp(1, n.a, .7) * lerp(.55, 1, a.a); nv = dn(n) * 1.5; r = saturate(n.b * .85 + .12 * s.r); m = .35;
+	const float lap = abs(frac(q.y / 2.3 + .2) - .5) * 2.3, e = smoothstep(1.15 - .010 - px, 1.15 - .002, lap); k *= 1 - .65 * e; const float2 sc = float2(abs(frac(q.x / .3) - .5) * .3, 1.15 - lap - .05); const float bolt = smoothstep(.011 + px, .008, length(sc)); k = lerp(k, .30, bolt * .7); const float dr = smoothstep(.02, .0, sc.x) * smoothstep(.9, 0, frac(1 - frac(q.y / 2.3 + .7)) * 2.3);
+	const float need = lerp(.80, .46, saturate(gr * .45 + .35 * dr + .35 * smoothstep(.10, 0, 1.15 - lap) + .45 * smoothstep(.5, 0, q.y))), rs = smoothstep(need, need + .04, s.b * .5 + n3 * .5); k = lerp(k, k * float3(.78, .56, .38), smoothstep(need - .14, need, s.b * .5 + n3 * .5) * .6); k = lerp(k, lerp(float3(.10, .036, .014), float3(.26, .105, .036), saturate(s.a * 1.2 - .1)), rs * .92); r = lerp(r, .94, rs); m *= 1 - rs; k *= 1 - .35 * Runs(q, seed); c *= k;
+}
+/** Brama rolowana: prawdziwe lamele, wgniecenia, przetarta farba i rdza u dołu. */
+void Roller(Texture2D S, Texture2D Sn, Texture2D M, float2 q, float seed, inout float3 c, inout float r, inout float m, inout float h, inout float2 nv)
+{
+	const float per = 2.2; const float2 w = q + WallRelief(S, q, per, .014); const float4 a = TXG(S, w / per, dFdx(q) / per, dFdy(q) / per), n = TX(Sn, w / per), s = TX(M, q * .8 + seed); const float n1 = TX(tNoise, q * .16 + seed).r, n3 = TX(tNoise, q * .8 + seed).g; float3 k = a.rgb * a.rgb / .24 * (.70 + .5 * n1) * n.a; nv = dn(n) * 1.5; r = saturate(n.b * .8 + .1); m = .30; h = TX(tNoise, q * .35 + seed).r * 1.8;
+	const float ch = smoothstep(.70, .76, s.b * .5 + n3 * .38 + .22 * smoothstep(.7, 0, q.y)); k = lerp(k, float3(.16, .062, .025) * (.5 + s.a), ch * .9); r = lerp(r, .93, ch); m *= 1 - ch; k = lerp(k, k * .6 + .05, s.g * .5); k *= (1 - .45 * smoothstep(.5, 0, q.y + (n3 - .5) * .5)) * (1 - .38 * Runs(q, seed)); c *= k;
+}
+/** Ściany miejskie (typy 11, 12, 13): jeden budynek ma jeden rodzaj wykończenia, dobrany z jego losu. */
+void CityWall(Texture2D I, Texture2D In, Texture2D B, Texture2D Bn, Texture2D D, Texture2D Dn, Texture2D C, Texture2D Cn, Texture2D P, Texture2D Pn, Texture2D L, Texture2D Ln, Texture2D T, Texture2D Tn, Texture2D G, Texture2D W, Texture2D M, float2 q, float ty, float seed, float H, float gr, float3 VC, inout float3 c, inout float r, inout float m, inout float h, inout float2 nv)
+{
+	c = 1; if (ty < 11.5) { Sheet(I, In, M, q, seed, gr, c, r, m, nv); return; } if (ty < 12.5) { Bricks(B, Bn, D, Dn, q, seed, c, r, nv); return; } const float s = frac(seed * 5.31); if (s < .28) TileWall(T, Tn, q, seed, c, r, nv); else if (s < .52) Cast(C, Cn, G, W, q, seed, c, r, nv); else Render(P, Pn, L, Ln, G, W, q, seed, H, VC, lerp(.25, .85, frac(seed * 11.7)), c, r, nv);
+}
+}

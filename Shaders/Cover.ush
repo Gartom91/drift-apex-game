@@ -1,0 +1,37 @@
+// Miękki grunt: koleiny z mapy ugniecenia (DriftTrample), błoto i śnieg. Te same funkcje wysokości przesuwają siatkę Nanite i dają normalne w cieniowaniu.
+#pragma once
+namespace Dax {
+/** Ile metrów przypada na próbkę: z tego poziom szczegółu obrazów czytanych bez pochodnych. */
+static float uFoot = .002;
+float LodT(float n, float m) { return log2(max(n / m * uFoot, 1)); }
+float4 Nz(float2 p, float f) { return TXL(tNoise, p * f, LodT(512 * f, 1)); }
+/** Jak Ut, ale z podanym poziomem. */
+float4 UtL(Texture2D t, float2 p, float l) { const float k = TXL(tNoise, p * .021, 0).r * 14, i = floor(k), w = smoothstep(.3, .7, k - i); const float2 a = sin(float2(3, 7) * i) * 3.1, b = sin(float2(3, 7) * (i + 1)) * 3.1; float4 A = 0, B = 0; if (w < 1) A = TXL(t, p + a, l); if (w > 0) B = TXL(t, p + b, l); return lerp(A, B, w); }
+/** Odcisk bieżnika: jodełka klocków z rowkami wzdłuż. Kierunek jest zaokrąglany do 32 stron świata, bo tylko wtedy wzór nie pływa na zakrętach. u: metry od osi opony; 1 to ziemia między klockami. */
+float Tread1(float2 p, float i, float u) { const float a = i * .19634954; const float f = frac(dot(p, float2(cos(a), sin(a))) / .058 + u * 5.5); return max(1 - smoothstep(.0, .13, f) * smoothstep(.74, .60, f), smoothstep(.011, .005, abs(u - .042))); }
+float Tread(float2 p, float2 D, float u) { if (u > .135) return 0; const float a = atan2(D.y, D.x) / .19634954, i = floor(a), w = smoothstep(.40, .60, a - i); float t = 0; if (w < 1) t += Tread1(p, i, u) * (1 - w); if (w > 0) t += Tread1(p, i + 1, u) * w; return t * smoothstep(.135, .118, u); }
+struct FRut { float a, bot, berm, tread, bend; float2 dir; };
+/** Ślad w punkcie. rag: szarpanie krawędzi, clod: wysokość grudek 0..1. Dno ma ostrą, nierówną krawędź, a wypchnięty materiał leży obok w bryłkach. */
+FRut RutAt(float2 p, float rag, float clod)
+{
+	FRut r = (FRut)0; if (DAX_IDLE) return r; const float2 e = abs(p - uTr.xy); const float on = uTr.w * (1 - smoothstep(uTr.z * .42, uTr.z * .48, max(e.x, e.y))); if (on <= 0) return r;
+	const float2 q = p / uTr.z; const float4 t = tTr.SampleLevel(DAX_S, q, 0); r.bend = t.b * on; if (t.a < .008) return r;
+	// własne mieszanie czterech pikseli: karta robi je z dokładnością 1/256, co na stromych ściankach dawało schodki
+	const float2 g = q * 2048 - .5, f = frac(g); const float4 h = tTr.GatherAlpha(DAX_S, (floor(g) + 1) / 2048); const float a = lerp(lerp(h.w, h.z, f.x), lerp(h.x, h.y, f.x), f.y) * on; r.a = a;
+	const float x = a + rag * smoothstep(.02, .20, a) * smoothstep(1.02, .80, a);
+#if COVER_SNOW
+	// śnieg osuwa się w łagodniejszą ściankę niż ziemia, a wał obok jest pełniejszy
+	r.bot = smoothstep(.34, .74, x); r.berm = smoothstep(.02, .30, x) * (1 - smoothstep(.36, .66, x)) * (.70 + .6 * clod);
+#else
+	r.bot = smoothstep(.47, .63, x); r.berm = smoothstep(.03, .33, x) * (1 - smoothstep(.42, .58, x)) * (.25 + 1.5 * clod);
+#endif
+	r.dir = (t.rg - .502) * 2;
+	if (uFoot < .012 && r.bot > .5) r.tread = Tread(p, r.dir, (1 - a) * .42) * smoothstep(.012, .005, uFoot) * smoothstep(.5, .9, r.bot); return r;
+}
+/** Punkt, w którym czytać obrazy: na ściance koleiny wzór idzie po jej powierzchni zamiast się rozciągać. aX, aZ: profil śladu obok. */
+float2 OnWall(float2 p, float a, float aX, float aZ, float h) { if (a < .02) return p; const float2 d = float2(aX - a, aZ - a); const float l = length(d); return l < 1e-5 ? p : p - d / l * h * .75 * smoothstep(.02, .15, a) * smoothstep(1., .85, a); }
+/** Nachylenie wielkości v po ziemi; p to zawsze vWPos.xz. */
+float2 Slope(float2 p, float v) { const float2 a = DAX_PX.xz, b = DAX_PY.xz; const float d = a.x * b.y - a.y * b.x; return abs(d) < 1e-12 ? 0 : float2(dFdx(v) * b.y - dFdy(v) * a.y, dFdy(v) * a.x - dFdx(v) * b.x) / d; }
+/** Cień krawędzi koleiny: kilka kroków w stronę słońca po samym profilu śladu. */
+float RutShade(float2 p, float h, float deep, float berm, float rag, float clod) { if (DAX_ONE) return 0; const float2 l = uSun.xz / max(uSun.y, .16); float s = 0; for (int i = 1; i <= 5; i++) { const float u = (berm - h) * i / 5; const FRut r = RutAt(p + l * u, rag, clod); s = max(s, smoothstep(0, .025, -deep * r.bot + r.berm * berm - h - u)); } return s; }
+}

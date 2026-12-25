@@ -1,0 +1,5 @@
+// Gdzie przy drodze stoją dane rośliny i skały: node Tools/gdzie-rosliny.mjs <folder gry> <trasa> <wzorzec nazwy siatki> [ile metrów od krawędzi]
+import path from 'node:path'; import { headless } from './headless.mjs'; import { dax } from './ksztalty.mjs';
+const [, , GAME, ID, RX, REACH = '4'] = process.argv, H = await headless(path.resolve(GAME), true), w = H.world(ID, { full: false }), p = w.path, D = dax(`Content/Drift/${ID}.dat`), out = [];
+for (const o of D.head.inst) { if (!new RegExp(RX).test(o.mesh)) continue; const A = D.f32(o.o, o.n * 12); for (let i = 0; i < o.n; i++) { const x = -A[i * 12 + 10] / 100, z = A[i * 12 + 9] / 100, sc = Math.hypot(A[i * 12 + 6], A[i * 12 + 7], A[i * 12 + 8]); let B = 1e9, k = 0; for (let j = 0; j < p.length; j += 2) { const q = (p.x[j] - x) ** 2 + (p.z[j] - z) ** 2; if (q < B) { B = q; k = j; } } const d = (x - p.x[k]) * Math.cos(p.h[k]) - (z - p.z[k]) * Math.sin(p.h[k]); if (Math.abs(d) < p.hw[k] + +REACH) out.push([k, `${o.mesh.replace(/_[^_]*$/, '')} ${k}:${d.toFixed(1)} ×${sc.toFixed(2)}`]); } }
+console.log(out.sort((a, b) => a[0] - b[0]).map((q) => q[1]).join('\n')); await H.close(); process.exit(0);

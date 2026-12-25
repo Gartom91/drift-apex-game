@@ -1,0 +1,48 @@
+// Błotnista droga: rozjeżdżone koleiny, woda w zagłębieniach, bryły na wałach. Woda to poziom, a nie plama: wypełnia wszystko, co leży niżej, także świeży ślad.
+#pragma once
+#include "/DriftApex/Cover.ush"
+#include "/DriftApex/Firm.ush"
+namespace Dax {
+/** Nachylenie z normalnej drogi. */
+float Grade(float3 n) { return length(n.xz) / max(n.y, .2); }
+struct FMud { float h, raw, wl, hs, tr, edge, print; FRut r; FFirm f; };
+/** gr: nachylenie drogi; na pochyłości woda spływa, więc nie stoi ani w koleinach, ani w świeżym śladzie. */
+FMud MudAt(float2 p, float d, float s, float hw, float gr)
+{
+	FMud m; const float4 n0 = Nz(p, .045), n1 = Nz(p, .31), n2 = Nz(p, 1.7); const float wv = (TXL(tNoise, float2(s * .0057, .13), 0).r - .5) * 1.7, L1 = abs(abs(abs(d + wv) - hw * .46) - .78), L2 = abs(abs(d - wv * .7 + .4) - .74);
+	const float v1 = TXL(tNoise, float2(s * .013, .41 + .1 * sign(d)), 0).g, v2 = TXL(tNoise, float2(s * .019, .77), 0).r, j = (n1.b - .5) * .30 + (n2.r - .5) * .12; const float r1 = smoothstep(.40, .12, L1 + j) * (.35 + 1.3 * smoothstep(.30, .66, v1)), r2 = smoothstep(.34, .10, L2 + j) * smoothstep(.42, .60, v2) * .9; m.tr = saturate(max(r1, r2));
+	m.hs = UtL(tMu, p / 1.3, LodT(4096, 1.3)).a; const float big = UtL(tMu, float2(p.y, -p.x) / 3.7 + .3, LodT(4096, 3.7)).a; m.edge = hw - abs(d) + (n0.r - .5) * .6 + (n1.g - .5) * .5;
+	float h = (n0.b - .5) * .09 + (n1.r - .5) * .05 + (big - .5) * .055 - .080 * max(r1, r2) + .034 * smoothstep(.88, .60, L1 + j) * smoothstep(.34, .50, L1 + j) * (.3 + 1.4 * m.hs) + .055 * smoothstep(1.2, -.6, m.edge); h += (m.hs - .5) * .050 * (1 - .5 * m.tr);
+	const float low = TXL(tNoise, float2(s * .011, .31), 0).b * .6 + n0.g * .4; m.wl = lerp(-.150, -.034, smoothstep(.40, .62, low)); m.wl = lerp(m.wl, -.16, smoothstep(.9, -.2, m.edge)); m.wl -= .14 * smoothstep(.022, .060, gr);
+	const float cl = lerp(UtL(tMu, p / 1.3, LodT(4096, 1.3) + 5.5).a, m.hs, .22); m.r = RutAt(p, (n1.g - .5) * .20 + (n2.r - .5) * .20 + (cl - .5) * .30, smoothstep(.15, .85, cl)); m.f = FirmAt(d, s, n1.r, n2.g); m.print = m.f.k > 0 ? PrintAt(m.r, m.r.a + (n2.r - .5) * .12 + (cl - .5) * .10, n2.b, cl) * m.f.k : 0;
+	// stary asfalt i żwir leżą pod błotem, a ono kończy się na nich niskim, rozjeżdżonym brzegiem; woda stoi tylko w dołkach
+	{ const float base = lerp(-.050 + (n0.b - .5) * .020 + (n1.r - .5) * .008, -.040 + (n0.b - .5) * .030 + (m.hs - .5) * .010, m.f.two); h = lerp(h, base + .012 * m.print * (.4 + m.hs), m.f.k); m.wl = lerp(m.wl, -.058, m.f.k); m.tr *= 1 - m.f.k; m.r.bot *= 1 - m.f.k; m.r.berm *= 1 - m.f.k; }
+	h = lerp(h, -.078 + min(h, 0) * .25 + (m.hs - .5) * .014 + m.r.tread * .011, m.r.bot) + m.r.berm * .044 * (1 - .6 * m.r.bot); m.raw = h; m.h = max(h, m.wl); return m;
+}
+float Height() { uFoot = max(length(cameraPosition - vWPos), 1.) * .0017; const float2 p = vWPos.xz; return MudAt(p, vR.x, vR.y, vR.z, Grade(normal)).h; }
+void Cover()
+{
+	const float2 wp = vWPos.xz, dx = DAX_PX.xz, dy = DAX_PY.xz; const float px = Foot(); uFoot = max(px, .0006); const float2 lat = Slope(wp, vR.x), lon = Slope(wp, vR.y); const float e = clamp(px * 1.2, .006, .08), gr = Grade(normal);
+	const FMud m = MudAt(wp, vR.x, vR.y, vR.z, gr); FMud mx = m, mz = m; if (!DAX_ONE) { mx = MudAt(wp + float2(e, 0), vR.x + lat.x * e, vR.y + lon.x * e, vR.z, gr); mz = MudAt(wp + float2(0, e), vR.x + lat.y * e, vR.y + lon.y * e, vR.z, gr); } const float2 g = float2(mx.raw - m.raw, mz.raw - m.raw) / e, wq = OnWall(wp, m.r.a, mx.r.a, mz.r.a, m.raw);
+	const float4 n0 = TX(tNoise, wp * .045), n1 = TX(tNoise, wp * .31), n2 = TX(tNoise, wp * 1.9); const float4 A = Ut(tMu, wq / 1.3, dx / 1.3, dy / 1.3), An = Ut(tMun, wq / 1.3, dx / 1.3, dy / 1.3), B = Ut(tMu, float2(wp.y, -wp.x) / 3.7 + .3, float2(dx.y, -dx.x) / 3.7, float2(dy.y, -dy.x) / 3.7);
+	float3 c = sq(A.rgb) * lerp(.72, 1.35, saturate(sq(B.rgb).g * 9)) * lerp(float3(.80, .83, .88), float3(1.0, .88, .74), n0.g); c *= lerp(1, An.a, .8);
+	const float over = m.raw - m.wl; float dry = smoothstep(.012, .075, over + (n1.g - .5) * .05) * smoothstep(.62, .30, m.tr * .7 + n0.b * .45); dry *= 1 - .85 * m.r.bot; dry *= 1 - .55 * saturate(m.r.berm); const float film = smoothstep(.024, .004, over);
+	c = lerp(c * float3(.40, .37, .33), c * 1.12, dry); float ro = lerp(.36, .90, dry) + (An.b - .75) * .35 + (n2.g - .5) * .14; ro = lerp(ro, .30, m.r.bot * .6); ro = lerp(ro, .13, film); float2 n = dn(An) * lerp(.75, 1.05, dry) * (1 - .55 * film) * (1 - .45 * m.r.bot);
+	{ float2 k = n; Stones(tLo, wp, saturate(.34 * smoothstep(.50, .72, n0.r * .5 + n1.b * .5) + .30 * smoothstep(1.4, -.2, m.edge)) * (1 - film) * (1 - m.r.bot), float3(.120, .100, .076) * lerp(.5, 1, dry), c, ro, k); n = k; }
+	{ // pobocze: ziemia z trawą i liśćmi, wchodzi na drogę nierówno
+		const float4 G = Ut(tMg, wp / 1.7, dx / 1.7, dy / 1.7), Gn = Ut(tMgn, wp / 1.7, dx / 1.7, dy / 1.7); const float k = smoothstep(-.05, .22, -m.edge * .55 - .05 + (G.a - .5) * .75 + (n0.r - .5) * .5) * (1 - .9 * m.r.bot) * (1 - .6 * saturate(m.r.berm)); c = lerp(c, sq(G.rgb) * float3(.62, .66, .50) * lerp(.6, 1, Gn.a), k); ro = lerp(ro, saturate(Gn.b * .5 + .48), k); n = lerp(n, dn(Gn) * 1.2, k); }
+	if (m.f.k > 0)
+	{ // odsłonięty asfalt z plamami naniesionego błota albo ubity żwir; po oponach zostają ślady błota
+		const float4 As = Ut(tA, wp / 3, dx / 3, dy / 3), Asn = Ut(tAn, wp / 3, dx / 3, dy / 3); const float3 wet = sq(A.rgb) * float3(.62, .56, .48); float3 a = sq(As.rgb) * (.62 + .5 * n0.g) * Asn.a; float ra = saturate(.70 + (Asn.b - .8) * .5); float2 na = dn(Asn) * 1.1;
+		const float ck = 1 - smoothstep(.20, .46, As.a); a = lerp(a, wet * .7, ck * .8); if (m.f.two > .5) { a = lerp(sq(A.rgb) * float3(1.15, 1.08, .98), float3(.118, .112, .102), .62) * (.62 + .76 * smoothstep(.25, .75, n1.g * .6 + n2.r * .4)); ra = .86; na = dn(An) * .5; Stones(tLo, wp, saturate(.80 + .3 * n1.b), float3(.190, .176, .156), a, ra, na); } else { DAX_SKIP(3, 0) }
+		const float smear = saturate(smoothstep(.56, .78, n0.r * .40 + n1.g * .40 + n2.g * .20 + .10 * m.f.look) * .85 + smoothstep(.60, .0, m.f.e + (n2.r - .5) * .6) * .9), damp = smoothstep(.35, .75, n0.b * .6 + n1.r * .4); a *= lerp(1, .66, damp); ra = lerp(ra, .42, damp * .7);
+		a = lerp(a, wet * lerp(.75, 1.25, m.hs), smear * lerp(.75, 1, smoothstep(.3, .6, m.hs))); ra = lerp(ra, .48, smear); na = lerp(na, dn(An), smear); const float tz = m.r.tread * smoothstep(.012, .006, uFoot), pr = m.print * lerp(.66, lerp(.42, 1, tz), smoothstep(.012, .006, uFoot)); a = lerp(a, wet * .85, pr); ra = lerp(ra, .36, pr); na = lerp(na, dn(An) * 1.1, pr);
+		c = lerp(c, a, m.f.k); ro = lerp(ro, ra, m.f.k); n = lerp(n, na, m.f.k);
+	}
+	else { DAX_SKIP(3, 0) }
+	c *= lerp(1, .62, saturate(m.r.berm) * smoothstep(.55, .25, m.hs)); // cień między bryłami
+	const float dep = m.wl - m.raw, pud = smoothstep(0, .005, dep); c = lerp(c, lerp(c * .62, float3(.046, .034, .022), smoothstep(.004, .050, dep)), pud); ro = lerp(ro, .035, pud);
+	{ const float2 w1 = TX(tNoise, wp * .9 + uTime * float2(.031, .022)).rg - .5, w2 = TX(tNoise, wp * 2.3 - uTime * float2(.045, -.030)).gb - .5; n = lerp(n, (w1 + w2) * .030, pud); }
+	normal = normalize(normal + float3(-g.x, 0, -g.y) * (1 - pud)); normal = nW(normal, float3(n.x, 0, n.y)); diffuseColor.rgb = c; roughnessFactor = clamp(ro, .03, 1); metalnessFactor = 0;
+}
+}

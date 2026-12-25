@@ -1,0 +1,71 @@
+// Dym, iskry, krople, śnieg i płomienie przy śledzeniu ścieżek (moduł DriftDraw). Kształty i barwy pochodzą z Fx.ush, tak jak w zwykłym trybie.
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/SceneTexturesCommon.ush"
+struct FCorner { float3 P; float2 A, B, C, D; };
+StructuredBuffer<FCorner> Corners;
+float3 Shift;
+uint Total;
+float3 Sun;
+#if defined(DRIFT_SEEN) && DRIFT_SEEN
+#include "/Engine/Shared/RayTracingDefinitions.h"
+RaytracingAccelerationStructure TLAS;
+RWStructuredBuffer<float2> OutSeen;
+float Open(float3 o, float3 d, float m)
+{
+	RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> Q; RayDesc R; R.Origin = o; R.Direction = normalize(d); R.TMin = 5; R.TMax = m; Q.TraceRayInline(TLAS, 0, RAY_TRACING_MASK_OPAQUE_SHADOW, R); Q.Proceed(); return Q.CommittedStatus() == COMMITTED_NOTHING ? 1 : 0;
+}
+[numthreads(32, 1, 1)] void SeenCS(uint I : SV_DispatchThreadID)
+{
+	if (I >= Total) return; const uint q = I & ~3u; const float3 m = (Corners[q].P + Corners[q + 2].P) * .5, p = lerp(m, Corners[I].P, .45) + float3(0, 0, 12) + Shift; // rogi kłębu bywają pod jezdnią, dlatego promień rusza bliżej środka
+	OutSeen[I] = float2(Open(p, Sun, 30000), (Open(p, float3(0, 0, 1), 6000) * 2 + Open(p, float3(.8, .3, .7), 6000) + Open(p, float3(-.7, .5, .7), 6000) + Open(p, float3(0, -.8, .7), 6000)) * .2);
+}
+#else
+#include "/DriftApex/Fx.ush"
+StructuredBuffer<float2> Seen;
+Texture2D NoiseT;
+SamplerState NoiseTSampler;
+float Late; // 1 po skalowaniu przez DLSS, 0 przed nim
+float4 Size;
+float3 SunC;
+float4 Brake;
+float4 Head;
+float3 HeadD;
+uint LampN;
+float4 LampP[8];
+float4 LampC[8];
+float4 LampD[8];
+struct FV { float4 Pos : SV_POSITION; float4 A : TEXCOORD0; float4 B : TEXCOORD1; float4 P : TEXCOORD2; float3 L : TEXCOORD3; float2 S : TEXCOORD4; };
+/** Niebo z danej strony: te same współczynniki, z których korzysta światło sceny. */
+float3 Sky(float3 n)
+{
+	const float4 a = float4(n, 1), b = a.xyzz * a.yzzx; const StructuredBuffer<float4> E = View.SkyIrradianceEnvironmentMap; const float3 c = float3(dot(E[0], a), dot(E[1], a), dot(E[2], a)) + float3(dot(E[3], b), dot(E[4], b), dot(E[5], b)) + E[6].xyz * (n.x * n.x - n.y * n.y); return max(c, 0) * View.SkyLightColor.rgb;
+}
+float3 Lamps(float3 p)
+{
+	float3 c = 0; for (uint I = 0; I < LampN; I++) { const float3 v = p - LampP[I].xyz; const float d2 = max(dot(v, v), 2500), k = d2 / (LampP[I].w * LampP[I].w), w = saturate(1 - k * k); float s = 1; if (LampC[I].w > -1.5) s = smoothstep(LampD[I].w, LampC[I].w, dot(v / sqrt(d2), LampD[I].xyz)); c += LampC[I].rgb * w * w * s * 1e4 / d2; } return c / PI * .6;
+}
+void MainVS(uint Id : SV_VertexID, out FV O)
+{
+	static const uint K[6] = {0, 1, 2, 0, 2, 3}; const uint I = Id / 6 * 4 + K[Id % 6]; const FCorner C = Corners[I]; O.Pos = mul(float4(C.P + Shift, 1), View.TranslatedWorldToClip); O.Pos.xy -= View.TemporalAAJitter.xy * O.Pos.w * Late; O.A = float4(C.A, C.B); O.B = float4(C.C, C.D); O.P = float4(C.P, O.Pos.w); O.L = 0; O.S = 1;
+#if KIND == 0
+	O.L = Lamps(C.P); O.S = Seen[I];
+#elif KIND == 1
+	{ const float2 s = Seen[Total - 1]; O.L = Lamps(C.P) + Sky(float3(0, 0, 1)) * lerp(.35, 1, s.y) + SunC / PI * .35 * s.x; }
+#endif
+}
+// głębia pochodzi z obrazu przed skalowaniem, przesuniętego co klatkę o ułamek piksela
+float Depth(float2 Px) { return CalcSceneDepth(ViewportUVToBufferUV(saturate((Px - Size.xy) * Size.zw + View.TemporalAAJitter.xy * float2(.5, -.5) * Late))); }
+void MainPS(in FV I, out float4 Out : SV_Target0)
+{
+	const float w = I.P.w, z = Depth(I.Pos.xy);
+#if KIND == 0
+	const float near = saturate((w - 40) / 140) * saturate((z - w) / 45); if (near <= 0) discard; float3 C, N, G; float A;
+	FxSmoke(NoiseT, NoiseTSampler, I.A.xy, I.A.zw, float4(I.B.y, I.B.zw, I.B.x), I.P.xyz * .01, Sun, float4(Brake.xyz * .01, Brake.w), float4(Head.xyz * .01, Head.w), HeadD, View.ViewRight, View.ViewUp, View.ViewForward, C, A, N, G); A *= near;
+	const float3 L = SunC / PI * I.S.x * (.30 + .70 * saturate(dot(N, Sun) * .6 + .4)) + Sky(N) * lerp(.30, 1, I.S.y) + I.L; Out = float4((C * L + G) * A, A);
+#elif KIND == 1
+	const float e = FxShape(I.A.xy, I.B.w) * saturate((z - w) / 3 + .5); if (e <= 0) discard; const float3 c = float3(I.A.zw, I.B.x) * e; Out = float4(c * (1 - I.B.z) + saturate(c) * I.B.z * I.L, saturate(I.B.y * e));
+#else
+	const float e = saturate((z - w) / 6 + .5); if (e <= 0) discard; Out = float4(FxFlame(NoiseT, NoiseTSampler, I.A.xy, I.A.z, I.A.w, I.B.x, I.B.y) * e, 0);
+#endif
+}
+#endif

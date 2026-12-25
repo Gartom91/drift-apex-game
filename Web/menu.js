@@ -1,0 +1,102 @@
+// Menu gry w silniku: ekrany, sklep, części, kariera i 13 języków to kod oryginału (src/ui/ui.js, storage.js, career.js, upgrades.js, i18n).
+// Tutaj jest tylko zaplecze, z którym te ekrany rozmawiają: zamiast three.js odpowiada silnik przez window.ue.drift.
+import '@fontsource/saira-condensed/latin-600.css'; import '@fontsource/saira-condensed/latin-ext-600.css'; import '@fontsource/saira-condensed/latin-700.css'; import '@fontsource/saira-condensed/latin-ext-700.css'; import '@fontsource/saira-condensed/latin-800.css'; import '@fontsource/saira-condensed/latin-ext-800.css';
+import '@fontsource/barlow-condensed/latin-500.css'; import '@fontsource/barlow-condensed/latin-ext-500.css'; import '@fontsource/barlow-condensed/latin-600.css'; import '@fontsource/barlow-condensed/latin-ext-600.css';
+import '@game/ui/style.css'; import './menu.css'; import './strings.js';
+import { load, save, wipe } from '@game/core/storage.js';
+import { T, dec, detect, setLang } from '@game/i18n/index.js';
+import { EVENTS, medalFor } from '@game/game/career.js';
+import { racePay, placeOf } from '@game/game/rivals.js';
+import { LEVELS } from '@game/physics/levels.js';
+import { ASSISTS } from '@game/physics/car.js';
+import { TRACKS, TRACK_IDS } from '@game/track/tracks.js';
+import { CARS } from '@game/cars/specs.js';
+import { effective } from '@game/cars/upgrades.js';
+import { fmtInt, fmtTime } from '@game/core/util.js';
+import { Screens } from './screens.js';
+import { hudStrings } from './strings.js';
+
+const ue = () => window.ue?.drift, call = (f, ...a) => { try { return ue()?.[f.toLowerCase()]?.(...a); } catch (e) { console.error(f, e); } };
+const CAMS = ['IZOMETRYCZNA', 'BLISKA', 'DALEKA', 'OBROTOWA', 'ZA AUTEM', 'Z MASKI', 'Z KABINY'];
+/** Auto w garażu: ekrany wołają te same metody co na modelu z oryginału, a silnik dostaje gotowy opis. */
+class Garage {
+  constructor(app) {
+    const G = this; this.app = app; this.f = 'menu'; this.S = {};
+    this.model = { get id() { return G.S.car; }, get S() { return { wing: G.S.wing || CARS[G.S.car]?.wing || 'lip' }; }, get rimStyle() { return G.S.rim ?? CARS[G.S.car]?.rim; }, setColor(c) { G.set({ color: c }); }, setRim(i, k) { G.set({ rim: i, rimColor: k ?? G.S.rimColor }); }, setHeight(h) { G.set({ height: h }); } };
+  }
+  get focus() { return this.f; } set focus(v) { if (v !== this.f) { this.f = v; this.send(); } }
+  setCar(id, t = {}) { const c = CARS[id]; this.S = { car: id, color: t.color || c.color, rim: t.rim ?? c.rim ?? 0, rimColor: t.rimColor ?? 0, height: t.height ?? 0, wing: t.wing || '' }; this.send(); }
+  set(o) { Object.assign(this.S, o); this.send(); }
+  send() { if (this.S.car) call('Garage', JSON.stringify({ ...this.S, focus: this.f })); }
+}
+class App {
+  constructor() { this.race = null; this.paused = false; this.busy = false; this.garage = new Garage(this); this.audio = { ui: (n) => call('Sound', n) }; this.pipe = { ext: {}, opts: {}, mb: 0, setSharp: () => this.applySettings() }; this.q = { blur: true, name: '' }; this.input = { touch: {} }; this.view = null; this.autoQ = 'ULTRA'; }
+  /** Pierwsze wywołanie z silnika: zapis gry, język systemu, ekran i karta. */
+  boot(b) {
+    if (b.save) localStorage.setItem('drift-apex-v1', JSON.stringify(b.save)); else localStorage.removeItem('drift-apex-v1'); // prawdziwy zapis trzyma silnik, pamięć przeglądarki to tylko kopia robocza
+    this.save = load(); const s = this.save.settings; if (!b.save) { s.quality = 'auto'; s.cap = 'max'; s.up = 'quality'; s.cam = 4; s.mblur = 0.35; } s.touch = 'off'; s.rt ??= true; s.dof ??= true; s.lens ??= true; // ray tracing: osobny klucz, bo „pt” w oryginale znaczy śledzenie ścieżek i jest domyślnie wyłączone
+    this.gpu = b.gpu; this.weak = !!b.weak; this.view = b.dlss ? { W: b.w, H: b.h, hz: b.hz, fg: !!b.fg, fgOn: !!b.fgOn, fgMax: b.fgMax || 1, scale: 1 } : null; this.scr = b;
+    window.desktop = { view: this.view, langs: b.langs, quit: () => call('Exit'), fullscreen: () => call('Fullscreen'), api: () => '' };
+    this.ui = new Screens(document.getElementById('ui'), this); this.ui.setLang((s.lang ??= detect(b.langs))); this.sendStrings(); this.garage.setCar(this.save.car, this.save.tunes[this.save.car]); this.applySettings(); this.ui.loading(true, 'DRIFT // APEX', 'Ręczny. Kontra. Gaz.');
+  }
+  get W() { return this.scr?.w || innerWidth; } get H() { return this.scr?.h || innerHeight; }
+  resize(w, h, hz) { Object.assign(this.scr, { w, h, hz }); if (this.view) Object.assign(this.view, { W: w, H: h, hz }); if (this.ui.cur === 'settings') this.ui.draw('settings'); }
+  hz() { return this.scr?.hz || 60; }
+  capFps() { const c = this.save.settings.cap; if (c === 'max') return 0; const k = +/^d(\d)$/.exec(c)?.[1]; return k && this.hz() / k >= 50 ? this.hz() / k : 60; }
+  caps() { const h = this.hz(); return [['60', '60'], ...[3, 2].filter((k) => h / k >= 50 && Math.abs(h / k - 60) > 1.5).map((k) => [`d${k}`, String(Math.floor(h / k))]), ['max', 'BEZ LIMITU']]; }
+  fgWant() { const s = this.save.settings; return s.fg && !this.capFps() ? s.fgx || (this.scr?.fgMax > 1 ? 4 : 1) : 0; }
+  persist() { clearTimeout(this.pt); this.pt = setTimeout(() => { save(this.save); call('Save', JSON.stringify(this.save)); }, 120); }
+  applySettings() { const s = this.save.settings; call('Settings', JSON.stringify({ ...s, cap: this.capFps(), fg: this.fgWant(), quality: s.quality === 'auto' ? this.autoQ : s.quality })); }
+  applyQuality() { this.applySettings(); } setupPipe() { this.applySettings(); }
+  sendStrings() { call('Strings', JSON.stringify(hudStrings())); }
+  wipe() { const { lang } = this.save.settings; wipe(); this.save = load(); this.save.settings.lang = lang; this.save.settings.touch = 'off'; this.persist(); this.garage.setCar(this.save.car, this.save.tunes[this.save.car]); this.applySettings(); }
+  record(t, m) { return this.save.records[`${t}:${m}`]; }
+  setLevel(i) { this.save.settings.level = i; if (this.race) this.race.level = i; this.setAssist(LEVELS[i].assist); }
+  setAssist(i) { this.save.settings.assist = i; this.persist(); this.applySettings(); }
+  onScreen(n) { if (!['garage', 'tuning'].includes(n)) this.garage.focus = 'menu'; if (n === 'main' && !this.race && this.garage.S.car !== this.save.car) this.garage.setCar(this.save.car, this.save.tunes[this.save.car]); call('Screen', n || '', !!n && !['main', 'garage', 'tuning'].includes(n)); }
+  // ── przebieg gry ──
+  async start({ track, mode, event }) {
+    if (this.busy) return; const S = this.save, level = S.settings.level, rivals = event?.n ?? S.rivals ?? 3, diff = event?.diff ?? level, id = mode === 'endless' ? 'endless' : track, D = TRACKS[id]; if (!event && id !== 'endless') { S.track = track; S.mode = mode; this.persist(); }
+    if (this.scr.tracks && !this.scr.tracks.includes(id)) { this.ui.toast('TA TRASA JEST JESZCZE W BUDOWIE'); return; }
+    // bez końca: przy każdym starcie losowy typ mapy, inny niż poprzednio; samą drogę losuje silnik. DA.road wymusza typ w próbach
+    let run = id, title = event ? event.name : D.name, tip = event ? event.tip : D.blurb;
+    if (id === 'endless') { const file = (k) => (k === 'akiyama' ? 'endless' : `endless_${k}`), all = TRACK_IDS.filter((k) => !this.scr.tracks || this.scr.tracks.includes(file(k))), pool = all.length > 1 ? all.filter((k) => k !== S.road) : all, k = this.road || pool[(Math.random() * pool.length) | 0]; S.road = k; this.persist(); run = file(k); title = `${T(title)}: ${T(TRACKS[k].name)}`; if (!event) tip = TRACKS[k].blurb; }
+    this.busy = true; this.ui.show(null, false); this.ui.stack = []; this.ui.loading(true, title, tip); const t = S.tunes[S.car], rec = S.records[`${id}:${mode}`];
+    this.race = { trackId: id, mode, carId: S.car, level, diff, event: event || null, nRiv: mode === 'race' ? rivals : 0, def: D, phase: 'load' };
+    call('Start', JSON.stringify({ track: run, mode, car: S.car, tune: effective(t), look: { color: t.color || CARS[S.car].color, rim: t.rim ?? CARS[S.car].rim ?? 0, rimColor: t.rimColor ?? 0, height: t.height ?? 0, wing: t.wing || '' }, level, assist: S.settings.assist, damage: S.settings.damage ?? 2, rivals: this.race.nRiv, diff, seed: event ? event.id.charCodeAt(1) : (Math.random() * 8) | 0, event: event ? event.id : '', record: rec || null }));
+  }
+  restart() { if (!this.race || this.busy) return; this.ui.show(null, false); this.ui.stack = []; this.race.phase = 'run'; this.paused = false; call('Restart'); }
+  pause() { if (!this.race || this.paused || this.race.phase !== 'run' || this.busy) return; this.paused = true; this.ui.show('pause', false); }
+  resume() { if (!this.race) return; this.paused = false; this.ui.show(null, false); this.ui.stack = []; call('Resume'); }
+  quit(to) { const R = this.race; this.race = null; this.paused = false; this.garage.setCar(this.save.car, this.save.tunes[this.save.car]); if (R?.mode === 'free' && R.live?.score > 0) this.reward(R, { ...R.live, finished: false }); call('Quit'); this.after = to; this.ui.home(); if (to) this.ui.show(to); }
+  // ── z silnika ──
+  progress(p, t) { this.ui.progress(p, t); }
+  loaded() { this.busy = false; if (this.race) this.race.phase = 'run'; else { this.ui.home(); if (this.after) this.ui.show(this.after); this.after = null; } this.ui.loading(false); }
+  failed() { this.race = null; this.busy = false; this.ui.loading(false); this.ui.home(); this.ui.toast('NIE UDAŁO SIĘ WCZYTAĆ TRASY'); }
+  /** Esc podczas jazdy: silnik zatrzymał grę i podaje dotychczasowy wynik (jazda dowolna zapisuje go przy wyjściu). */
+  paused_(live) { if (this.race) this.race.live = live; this.pause(); }
+  finish(r) { const R = this.race; if (!R) return; R.phase = 'done'; R.result = r; const w = this.reward(R, r); this.result = { race: R, rewards: w }; this.audio.ui('bank'); this.ui.show('result', false); }
+  /** Nagroda, rekord i medal: przepisane z src/main.js, tylko wynik przychodzi z silnika. Czysty przejazd dostaje premię. */
+  reward(R, r) {
+    const S = this.save, k = `${R.trackId}:${R.mode}`, o = S.records[k], w = { rec: false, cr: 0, medal: 0 }; const better = R.mode === 'time' || R.mode === 'race' ? r.finished && (!o || r.time < o.time) : r.score > (o?.score || 0); if (better) { S.records[k] = { score: Math.round(r.score), best: Math.max(r.best, o?.best || 0), time: r.time, car: R.carId, level: R.level, splits: r.splits }; w.rec = true; } else if (o && r.best > (o.best || 0)) o.best = r.best;
+    w.cr = Math.round((Math.min(9000, r.score / 45) + (r.finished ? 250 : 0)) * LEVELS[R.level].pay); if (R.mode === 'race' && r.finished) w.cr += w.race = racePay(r.place, R.nRiv, R.diff, R.event ? R.level : -1);
+    // premia za jazdę bez wypadków: 25 % za przejazd bez uderzeń, 10 % za same lekkie otarcia
+    if (r.finished && r.crashes !== undefined && R.mode !== 'free') { const c = r.returns ? 0 : r.bumps === 0 ? 0.25 : r.crashes === 0 ? 0.1 : 0; if (c) { w.clean = Math.max(100, Math.round((w.cr * c) / 10) * 10); w.cr += w.clean; w.cleanFull = c === 0.25; } }
+    if (R.event) { const e = R.event, m = medalFor(e, r), old = S.medals[e.id] || 0; w.medal = m; if (m > old) { w.cr += Math.round((e.cr * (m - old)) / 3) + (old ? 0 : e.cr * 0.5); S.medals[e.id] = m; } if (m < 3) { const t = e.m[m]; w.next = e.goal === 'race' ? T('Do następnego: {0}', T('{0}. miejsce', t)) : T('Do następnego: {0}', e.goal === 'time' ? fmtTime(t).slice(0, 5) : fmtInt(t)); } } S.credits += Math.round(w.cr); this.persist(); return w;
+  }
+  /** Zmiany w trakcie jazdy: kamera, asysta i skrzynia zapamiętują się tak jak w oryginale. */
+  changed(o) { const s = this.save.settings; Object.assign(s, o); this.persist(); }
+  fps(on, t) { this.ui.fps(on, t); }
+  /** Klawisze i pad w menu; w jeździe steruje silnik. */
+  action(a) {
+    if (!this.ui.cur) return; const k = { padup: [0, -1], paddown: [0, 1], padleft: [-1, 0], padright: [1, 0], up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[a];
+    if (k) this.ui.move(...k); else if (a === 'padok' || a === 'ok') this.ui.ok(); else if (a === 'padback' || a === 'back' || a === 'pause') this.ui.back(); else if (a === 'padon') this.ui.toast('KONTROLER POŁĄCZONY');
+  }
+}
+addEventListener('keydown', (e) => { const A = window.DA; if (!A?.ui?.cur) return; const k = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Enter: 'ok', NumpadEnter: 'ok', Escape: 'back' }[e.code]; if (k) { e.preventDefault(); if (k === 'back' || k === 'ok' ? !e.repeat : true) A.action(k); } });
+// obracanie auta w garażu przeciąganiem pustego miejsca
+let drag = null; addEventListener('pointerdown', (e) => { const A = window.DA; if (A?.ui && !A.race && ['main', 'garage', 'tuning'].includes(A.ui.cur) && !e.target.closest('button,input,.side')) drag = e.clientX; }); addEventListener('pointermove', (e) => { if (drag !== null) { call('Drag', e.clientX - drag); drag = e.clientX; } }); addEventListener('pointerup', () => (drag = null));
+addEventListener('contextmenu', (e) => e.preventDefault());
+const app = (window.DA = new App()); app.EVENTS = EVENTS; app.CAMS = CAMS; app.ASSISTS = ASSISTS; app.placeOf = placeOf; app.dec = dec; app.setLang = setLang;
+// silnik podpina swój obiekt chwilę po wczytaniu strony; w zwykłej przeglądarce (podgląd ekranów) dane są zastępcze
+let n = 0; const wait = setInterval(() => { if (ue()) { clearInterval(wait); call('Ready'); } else if (++n > 40 && !window.ue) { clearInterval(wait); document.documentElement.style.background = '#334'; app.boot({ langs: ['pl'], gpu: 'Podgląd', w: innerWidth, h: innerHeight, hz: 165, dlss: true, fg: true, fgMax: 3 }); app.loaded(); } }, 50);

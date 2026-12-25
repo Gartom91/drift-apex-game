@@ -1,0 +1,40 @@
+// Z materiału „leaf" oryginału. Plik tworzy Tools/shaders.mjs.
+#define DAX_WET 0.0
+#define DAX_SUN float3(0, 1, 0)
+#define DAX_ZO -0.0475
+#define DAX_NT 7
+#define DAX_NS 2
+#define DAX_NH 2
+#define DAX_FINE 3500
+#include "/DriftApex/Dax.ush"
+namespace Dax {
+static Texture2D tMap;
+
+static float2 vMapUv; static float4 vBk; static float3 vBu;
+
+static float brH=0.;
+/** WP, LP: położenie w świecie i w siatce (UE, cm); N, LN: normalna w świecie i w siatce; VC: kolor wierzchołka; IC: kolor instancji. */
+void Shade(Texture2D NoiseIn, Texture2D tMapIn, float3 WP, float3 LPu, float3 Nu, float3 LNu, float2 UV0, float2 UV1, float2 UV2, float4 VCp, float3 IC, float3 Cam, float3 LVu, float3 AXu, float3 AYu, float2 Pix, float Face, float Rnd, float S0, float Time, float4 Live, out float3 OutColor, out float3 OutNormal, out float OutRough, out float OutMetal, out float OutAlpha, out float OutMask, out float3 OutEmissive, out float OutCoat)
+{
+	tNoise=NoiseIn; tMap=tMapIn; uTime=Time; gl_FragCoord=Pix; daxMask=1; vWPos=FromUE(WP)*.01; cameraPosition=FromUE(Cam)*.01; vViewPosition=-vWPos; totalEmissiveRadiance=0;
+	const float3 LP=FromUE(LPu)*.01, N=normalize(FromUE(Nu)), LN=FromUE(LNu), VC=Unpack(VCp), LV=FromUE(LVu), AX=FromUE(AXu), AY=FromUE(AYu); normal=N; vNormal=normal; vMapUv=UV0; vBk=float4(VC,UV1.x); vBu=float3((UV0.x-.52)/.46,LP.y,length(LP.xz)); 
+	
+#ifdef DAX_SOFT
+	if(DAX_SOFT){ diffuseColor*=TX(tMap,vMapUv); diffuseColor.rgb*=VC; diffuseColor.rgb*=IC; daxMask*=step(0.42,diffuseColor.a); roughnessFactor=1.;  OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normal); OutRough=roughnessFactor; OutMetal=metalnessFactor; OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0; return; }
+#endif
+	diffuseColor=float4(1.0,1.0,1.0,1.0);
+	diffuseColor*=TX(tMap,vMapUv);
+	diffuseColor.rgb*=VC;
+	diffuseColor.rgb*=IC;
+	if(vBk.w>.5){ float2 b=float2(vBu.x*7.,vBu.y); float4 n1=TX(tNoise,float2(b.x*.045,b.y*.19)),n2=TX(tNoise,float2(b.x*.16,b.y*.9)+.37),n3=TX(tNoise,float2(b.x*.6,b.y*3.1)+.11); float3 k=TX(tMap,vMapUv).rgb*vBk.rgb; float fw=length(fwidth(b*float2(.09,1.))),fd=smoothstep(.030,.006,fw);
+      if(vBk.r>1.2&&vBk.b>1.2){ float ln=smoothstep(.60,.68,TX(tNoise,float2(b.x*.05,b.y*1.7)+.6).g)*smoothstep(.35,.6,n2.r),pl=smoothstep(.70,.78,n1.g+.25*exp(-vBu.y*1.6)); k=float3(.56,.54,.49)*(.78+.4*n3.g); k=lerp(k,float3(.045,.04,.036),max(ln*.85,pl)); k=lerp(k,float3(.50,.36,.25),smoothstep(.62,.7,n2.b)*.35*(1.-pl)); brH=(n3.g*.25-ln*.5+pl*n3.r)*fd; }
+      else { float x=b.x+(n1.r-.5)*2.6+(n2.g-.5)*.7,c=abs(frac(x)-.5)*2.,cr=smoothstep(.10,.52,c+(n3.r-.5)*.35),hz=smoothstep(.05,.22,abs(frac(b.y*4.2+floor(x)*.37+n1.b*1.4)-.5)+(n2.b-.5)*.16); float h=cr*lerp(.55,1.,hz); k*=lerp(1.15,lerp(.42,1.75,h)*(.72+.56*n3.b),fd); k=lerp(k,k*float3(1.12,1.04,.92)+.012,smoothstep(.5,.7,n2.r)*.5); brH=(h+n3.g*.25)*fd; }
+      float ms=smoothstep(.52,.70,n1.b*.6+n2.g*.4+.22*exp(-vBu.y*1.1)-.04); k=lerp(k,float3(.055,.075,.022)*(.7+.7*n3.g),ms*.45); k*=lerp(.55,1.,smoothstep(-.1,.7,vBu.y+n2.r*.3)); diffuseColor=float4(k,1.); }
+	daxMask*=step(0.42,diffuseColor.a);
+	roughnessFactor=1.0;
+	metalnessFactor=0.0;
+	if(vBk.w>.5) normal=bumpW(normal,brH*.016,1.);
+	totalEmissiveRadiance+=float3(0.0, 0.0, 0.0);
+	OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normalize(normal)); OutRough=saturate(roughnessFactor); OutMetal=saturate(metalnessFactor); OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0;
+}
+}

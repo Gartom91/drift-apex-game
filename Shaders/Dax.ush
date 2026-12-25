@@ -1,0 +1,93 @@
+// Wspólna część materiałów przeniesionych z oryginału. Wzory liczą się w jego układzie: metry, Y do góry, świat prawoskrętny.
+// Mat/*.ush powstają skryptem Tools/shaders.mjs, nie poprawiać ręcznie.
+#pragma once
+#ifndef DAX_TEST
+#define DAX_S Material.Wrap_WorldGroupSettings
+#define DAX_K View.MaterialTextureDerivativeMultiply
+#include "/DriftApex/Engine.ush"
+#if DAX_RT
+#define DAX_DX(x) DaxRt::Der(x, 0)
+#define DAX_DY(x) DaxRt::Der(x, 1)
+#define DAX_HX(x) DaxRt::High(x, 0)
+#define DAX_HY(x) DaxRt::High(x, 1)
+#else
+#define DAX_DX(x) DDX(x)
+#define DAX_DY(x) DDY(x)
+#define DAX_HX(x) DDX(x)
+#define DAX_HY(x) DDY(x)
+#endif
+#else
+#define DAX_HX(x) DAX_DX(x)
+#define DAX_HY(x) DAX_DY(x)
+#endif
+#define DAX_BLUR .03125 // tyle kafla obrazu mieści się w punkcie odczytu dalszych odbić
+namespace Dax {
+// W GL oś Y ekranu rośnie do góry, w D3D w dół
+#define dFdx(x) DAX_DX(x)
+#define dFdy(x) (-DAX_DY(x))
+#define fwidth(x) (abs(DAX_DX(x)) + abs(DAX_DY(x)))
+static Texture2D tNoise;
+static float uTime; static const float uWet = DAX_WET; static const float2 uFr = float2(0, 0); static const float3 uSun = DAX_SUN;
+static float3 vWPos, vNormal, vViewPosition, cameraPosition; static float2 gl_FragCoord; static float daxMask;
+static float4 diffuseColor; static float roughnessFactor, metalnessFactor; static float3 normal, totalEmissiveRadiance;
+float glmod(float a, float b) { return a - b * floor(a / b); } float2 glmod(float2 a, float2 b) { return a - b * floor(a / b); } float3 glmod(float3 a, float3 b) { return a - b * floor(a / b); }
+// Obrazy w grze są odwrócone (v = 0 na dole), w silniku v = 0 jest na górze
+float4 TXG(Texture2D t, float2 p, float2 dx, float2 dy) {
+	const float2 f = float2(1, -1);
+#if DAX_RT
+	if (DaxRt::Idle()) return .5; if (!DaxRt::bNear) return t.SampleGrad(DAX_S, p * f, float2(DAX_BLUR, 0), float2(0, DAX_BLUR)); /* rozproszone promienie czytają obrazy z przypadkowych miejsc: ostre obrazy nie mieszczą się w pamięci podręcznej karty i cała klatka czeka */
+#endif
+	return t.SampleGrad(DAX_S, p * f, dx * f * DAX_K, dy * f * DAX_K);
+}
+#if DAX_RT
+void dXY(float2 p, out float2 dx, out float2 dy) { DaxRt::Two(p, dx, dy); dy = -dy; }
+#else
+void dXY(float2 p, out float2 dx, out float2 dy) { dx = dFdx(p); dy = dFdy(p); }
+#endif
+float4 TX(Texture2D t, float2 p) { float2 dx, dy; dXY(p, dx, dy); return TXG(t, p, dx, dy); }
+float4 TXL(Texture2D t, float2 p, float l)
+{
+#if DAX_RT
+	if (DaxRt::Idle()) return .5; if (!DaxRt::bNear) return t.SampleGrad(DAX_S, p * float2(1, -1), float2(DAX_BLUR, 0), float2(0, DAX_BLUR));
+#endif
+	return t.SampleLevel(DAX_S, p * float2(1, -1), l);
+}
+/** Średnia barwa całego obrazu: najmniejsza mipmapa. */
+float3 AV(Texture2D t) { const float3 c = t.SampleLevel(DAX_S, .5, 12).rgb; return c * c * 1.08; }
+float ign(float2 p) { return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))); }
+float3 sq(float3 c) { return c * c; }
+float3 inverseTransformDirection(float3 n) { return n; }
+float3 bumpN(float3 N, float3 P, float h, float s) { const float3 dx = dFdx(P), dy = dFdy(P), r1 = cross(dy, N), r2 = cross(N, dx); const float det = dot(dx, r1); const float3 g = sign(det) * (DAX_HX(h) * r1 - DAX_HY(h) * r2) * s; return det == 0 ? N : normalize(abs(det) * N - g); }
+float3 nW(float3 N, float3 d) { return normalize(N + d); }
+float3 nUV(float3 N, float3 P, float2 uv, float2 n) { const float3 q0 = dFdx(P), q1 = dFdy(P); const float2 s0 = dFdx(uv), s1 = dFdy(uv); const float3 a = cross(q1, N), b = cross(N, q0), T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; const float d = max(dot(T, T), dot(B, B)); return d <= 0 ? N : normalize(N + (T * n.x + B * n.y) * rsqrt(d)); }
+#if !DAX_RT
+#define DAX_IDLE false
+#define DAX_ONE false
+#define DAX_SKIP(t, s)
+#endif
+// To samo dla położenia w świecie: jego różnice znamy bez liczenia materiału w sąsiednim pikselu
+#if DAX_RT
+#define DAX_PX (float3(-DaxRt::Px.y, DaxRt::Px.z, DaxRt::Px.x) * (DaxRt::bNear ? .01 : 0))
+#define DAX_PY (float3(DaxRt::Py.y, -DaxRt::Py.z, -DaxRt::Py.x) * (DaxRt::bNear ? .01 : 0))
+#else
+#define DAX_PX dFdx(vWPos)
+#define DAX_PY dFdy(vWPos)
+#endif
+/** Ile metrów gruntu mieści się w pikselu; w odbiciach światła z góry zgrubnie. */
+float Foot() {
+#if DAX_RT
+	if (!DaxRt::bNear) return .05;
+#endif
+	return max(length(DAX_PX.xz), length(DAX_PY.xz)); }
+float3 bumpW(float3 N, float h, float s) { const float3 dx = DAX_PX, dy = DAX_PY, r1 = cross(dy, N), r2 = cross(N, dx); const float det = dot(dx, r1); const float3 g = sign(det) * (DAX_HX(h) * r1 - DAX_HY(h) * r2) * s; return det == 0 ? N : normalize(abs(det) * N - g); }
+float3 nUVw(float3 N, float2 uv, float2 n) { const float3 q0 = DAX_PX, q1 = DAX_PY; float2 s0, s1; dXY(uv, s0, s1); const float3 a = cross(q1, N), b = cross(N, q0), T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; const float d = max(dot(T, T), dot(B, B)); return d <= 0 ? N : normalize(N + (T * n.x + B * n.y) * rsqrt(d)); }
+// Mapa ugniecenia wokół auta i środek jej okna: Cover.ush. rut() to koleina oryginału, używana już tylko tam, gdzie grunt jest twardy
+static Texture2D tTr; static float4 uTr = 0; static float3 rutN = 0; static float2 rutD = float2(0, 1);
+float4 rut(inout float2 wp, float3 n0, float2 z, float d, float b) { return 0; }
+static const float4 uDirt = float4(0, 0, 0, 0);
+float4 grime(float3 p, float3 n, float2 wz) { return 0; }
+// Położenie i kierunki: UE (cm, X do przodu, Y w prawo, Z do góry) na układ gry i z powrotem
+float3 FromUE(float3 v) { return float3(-v.y, v.z, v.x); }
+float3 ToUE(float3 v) { return float3(v.z, -v.x, v.y); }
+float3 Unpack(float4 c) { return c.rgb * c.rgb * (c.a * c.a * 16); }
+}

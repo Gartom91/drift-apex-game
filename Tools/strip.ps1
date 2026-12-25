@@ -1,0 +1,5 @@
+# Arkusz z wybranych zdjec: strip.ps1 -N start -I "0,5,10" -Cols 4 -W 480 [-Ext jpg]
+param([string]$N, [string]$I, [int]$Cols = 4, [int]$W = 480, [string]$Ext = 'jpg')
+Add-Type -AssemblyName System.Drawing; $d = 'C:\UE5\DriftApex\Saved\Bench'; $l = $I.Split(',') | ForEach-Object { [int]$_ }; $H = [int]($W * 1200 / 1920); $o = New-Object Drawing.Bitmap ($Cols * $W), ([math]::Ceiling($l.Count / $Cols) * $H); $g = [Drawing.Graphics]::FromImage($o); $g.InterpolationMode = 'HighQualityBicubic'; $f = New-Object Drawing.Font -ArgumentList 'Arial', ([single]13); $k = 0
+foreach ($j in $l) { $p = '{0}\{1}_{2:D2}.{3}' -f $d, $N, $j, $Ext; if (Test-Path $p) { $b = [Drawing.Image]::FromFile($p); $x = ($k % $Cols) * $W; $y = [math]::Floor($k / $Cols) * $H; $g.DrawImage($b, $x, $y, $W, $H); $g.FillRectangle([Drawing.Brushes]::Black, $x, $y, 34, 22); $g.DrawString("$j", $f, [Drawing.Brushes]::Yellow, $x + 2, $y + 1); $b.Dispose() }; $k++ }
+$o.Save("$d\$N-arkusz.jpg", [Drawing.Imaging.ImageFormat]::Jpeg); $o.Dispose()

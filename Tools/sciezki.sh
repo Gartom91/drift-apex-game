@@ -1,0 +1,2 @@
+# Ścieżki zależne od komputera. Własne wpisz do Tools/sciezki.local.sh (nie trafia do repozytorium): SILNIK to folder silnika, ORYGINAL to folder z grą 1.1.1, z której powstają dane tras.
+_S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; [ -f "$_S/sciezki.local.sh" ] && . "$_S/sciezki.local.sh"; SILNIK="${SILNIK:-/c/Program Files/Epic Games/UE_5.8}"; ORYGINAL="${ORYGINAL:-C:/UE5/DriftApex-oryginal}"

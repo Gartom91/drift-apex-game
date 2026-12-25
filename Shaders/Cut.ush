@@ -1,0 +1,41 @@
+// Widok z góry: znika to, co zasłania drogę wokół auta i przed nim (w oryginale: FADE w src/render/patch.js).
+// Punkt przedmiotu rzutuje się z oka kamery na jezdnię. Jeśli pada w okno wokół auta, piksele łagodnie rzedną; im wyżej, tym okno szersze, żeby nad przeciętą ścianą nie wisiał dach.
+#pragma once
+#include "/DriftApex/Engine.ush"
+/** C: auto (cm) i długość okna przed autem w metrach, 0 wyłącza; D: kierunek drogi, przesunięcie okna do przodu i połowa jego szerokości. Zwraca 0 (niewidoczne) do 1. */
+float DaxOpen(float3 W, float3 Eye, float4 C, float4 D)
+{
+	const float h = (W.z - C.z) * .01; if (C.w <= 0 || h < 1.2) return 1;
+	const float z0 = C.z + 50, t = (Eye.z - z0) / max(Eye.z - W.z, 60); const float2 g = (Eye.xy + (W.xy - Eye.xy) * t - C.xy) * .01, to = normalize(Eye.xy - C.xy + 1e-3), dir = D.xy, per = float2(-D.y, D.x);
+	const float near = smoothstep(-2, 7, dot(W.xy - C.xy, to) * .01), up = near * h / 14, al = (dot(g, dir) - D.z) / (C.w * (1 + up)), ac = dot(g, per) / (D.w * (1 + up * abs(dot(per, to))));
+	return max(smoothstep(.70, 1.06, length(float2(al, ac))), 1 - smoothstep(1.3, 3.4, h));
+}
+/** Regularna siatka 4×4 zmienna w czasie; na gładkie przezroczyste przejście zamienia ją Melt (materiał M_fade). Przy śledzeniu ścieżek zwykłe ziarno, bo wygładza je odszumianie. Cień i odbite światło zostają pełne, więc na ulicy nie robi się nagle jaśniej. */
+float DaxCut(float3 W, float3 Eye, float4 C, float4 D, float2 Px)
+{
+	if (GetShadowReplaceState() || GetPathTracingIsIndirectDiffuse() || GetPathTracingIsIndirectSpecular()) return 1;
+#if (DAX_RT || (defined(RAYHITGROUPSHADER) && RAYHITGROUPSHADER)) && !PATH_TRACING
+	return 1;
+#else
+	const float k = DaxOpen(W, Eye, C, D);
+#if PATH_TRACING
+	uint2 p = DispatchRaysIndex().xy; uint h = p.x * 1664525u + p.y * 22695477u + View.StateFrameIndex * 2654435769u; h = ((h >> ((h >> 28) + 4)) ^ h) * 277803737u; const float n = ((h >> 22) ^ h) * 2.3283064e-10;
+#else
+	const uint f = View.StateFrameIndexMod8; const uint2 p = (uint2(Px) + uint2(f ^ (f >> 1), f >> 1)) & 3, q = p & 1, r = p >> 1; const float n = (4 * (((q.x ^ q.y) << 1) | q.y) + (((r.x ^ r.y) << 1) | r.y) + frac(View.StateFrameIndex * .618034) * .98 + .01) / 16; // przesunięcie progu w czasie: 16 stopni przezroczystości zlewa się w ciągłe przejście
+#endif
+	return k > n * .98 + .01 ? 1 : 0;
+#endif
+}
+/** Zamienia siatkę z DaxCut na prawdziwą przezroczystość. Każde okno 4×4 zawiera wszystkie progi siatki po jednym razie, więc średnia z niego to dokładnie tyle przedmiotu, ile ma go zostać. Działa tylko tam, gdzie obok coś zanika, i przed DLSS, żeby nie wziął kropek za szczegóły. */
+#if DAX_MELT
+float3 DaxMelt(FMaterialPixelParameters Parameters, float3 Was, float4 C, float4 D)
+{
+	const float2 vp = GetViewportUV(Parameters), uv = GetDefaultSceneTextureUV(Parameters, 14), t = GetSceneTextureBufferSize(14).zw, ud = GetDefaultSceneTextureUV(Parameters, 1), td = GetSceneTextureBufferSize(1).zw; const float3 Eye = DAX_CAMERA; float3 c = 0; float part = 0, sum = 0;
+	for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++)
+	{
+		const float2 o = float2(x, y), q = ViewportUVToScreenPos(vp + o * View.ViewSizeAndInvSize.zw); const float w = (abs(x) == 2 ? .5 : 1) * (abs(y) == 2 ? .5 : 1), z = SceneTextureLookup(ClampSceneTextureUV(ud + o * td, 1), 1, false).r;
+		const float k = z > 60000 ? 1 : DaxOpen(mul(float4(q * z, z, 1), View.ScreenToTranslatedWorld).xyz - View.TranslatedWorldCameraOrigin + Eye, Eye, C, D); part = max(part, k < .02 ? 0 : 1 - k); const float3 s = SceneTextureLookup(ClampSceneTextureUV(uv + o * t, 14), 14, false).rgb; const float l = w / (1 + max(max(s.r, s.g), s.b) * .5); /* jasna lampka nie robi z siebie kwadratu */ c += s * l; sum += l;
+	}
+	return lerp(Was, c / sum, saturate(part * 9));
+}
+#endif

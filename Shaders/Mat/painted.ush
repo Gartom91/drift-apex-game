@@ -1,0 +1,59 @@
+// Z materiału „painted" oryginału. Plik tworzy Tools/shaders.mjs.
+#define DAX_WET 0.0
+#define DAX_SUN float3(0, 1, 0)
+#define DAX_ZO -0.0475
+#define DAX_NT 26
+#define DAX_NS 16
+#define DAX_NH 2
+#define DAX_FINE 5000
+#include "/DriftApex/Dax.ush"
+#include "/DriftApex/Detail.ush"
+namespace Dax {
+static Texture2D tTy; static Texture2D tGr; static Texture2D tMw;
+
+static float4 vKd; static float3 vLP;
+
+static float sR,sM,sH,sB;
+/** WP, LP: położenie w świecie i w siatce (UE, cm); N, LN: normalna w świecie i w siatce; VC: kolor wierzchołka; IC: kolor instancji. */
+void Shade(Texture2D NoiseIn, Texture2D tTyIn, Texture2D tGrIn, Texture2D tMwIn, float3 WP, float3 LPu, float3 Nu, float3 LNu, float2 UV0, float2 UV1, float2 UV2, float4 VCp, float3 IC, float3 Cam, float3 LVu, float3 AXu, float3 AYu, float2 Pix, float Face, float Rnd, float S0, float Time, float4 Live, out float3 OutColor, out float3 OutNormal, out float OutRough, out float OutMetal, out float OutAlpha, out float OutMask, out float3 OutEmissive, out float OutCoat)
+{
+	tNoise=NoiseIn; tTy=tTyIn; tGr=tGrIn; tMw=tMwIn; uTime=Time; gl_FragCoord=Pix; daxMask=1; vWPos=FromUE(WP)*.01; cameraPosition=FromUE(Cam)*.01; vViewPosition=-vWPos; totalEmissiveRadiance=0;
+	const float3 LP=FromUE(LPu)*.01, N=normalize(FromUE(Nu)), LN=FromUE(LNu), VC=Unpack(VCp), LV=FromUE(LVu), AX=FromUE(AXu), AY=FromUE(AYu); normal=N; vNormal=normal; vKd=float4(UV1,UV2); vLP=LP; 
+	
+#ifdef DAX_SOFT
+	if(DAX_SOFT){ diffuseColor.rgb=VC*IC*.88; roughnessFactor=.7;  OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normal); OutRough=roughnessFactor; OutMetal=metalnessFactor; OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0; return; }
+#endif
+	diffuseColor=float4(1.0,1.0,1.0,1.0);
+	diffuseColor.rgb*=VC;
+	diffuseColor.rgb*=IC;
+	{ float kd=floor(vKd.x+.5),sd=vKd.w; float2 g=vKd.yz; float3 c=diffuseColor.rgb; float4 a=TX(tNoise,g*.55+sd),b=TX(tNoise,g*2.9+sd*3.1),d=TX(tNoise,g*11.+sd*1.7); float low=smoothstep(.0,.30,vLP.y+(a.b-.5)*.16); sM=0.; sB=.004; sR=.55; sH=0.;
+    if(kd<.5){ float n1=TX(tNoise,vLP.xz*.4+vLP.y*.3).g; c*=.72+.5*n1; sM=.1; sH=b.r*.6+d.g*.25; sB=.003; }
+    else if(kd<1.5){ float w=TX(tNoise,float2(g.x*.31+sd,g.y*1.7)).r,gr=TX(tNoise,float2(g.x*.42+sd,g.y*8.5+w*1.3)).g,f=TX(tNoise,float2(g.x*.9+sd*2.,g.y*31.)).b,kn=smoothstep(.74,.84,TX(tNoise,float2(g.x*.9,g.y*1.9)+sd*2.).g); c*=lerp(.42,1.45,clamp(gr*.62+f*.42,0.,1.)); c=lerp(c,((float3)(dot(c,((float3)(.36)))))*float3(1.05,1.01,.95),.25+.5*a.g); c*=1.-.62*kn; sH=gr*.6+f*.7-kn*.5; sR=.84; sB=.006; }
+    else if(kd<2.5){ float w=TX(tNoise,float2(g.x*.5+sd,g.y*1.1)).g,r1=TX(tNoise,float2(g.x*1.1+sd,g.y*4.6+w*.6)).r,r2=TX(tNoise,float2(g.x*3.1,g.y*13.+w)+sd).g,cr=smoothstep(.52,.30,r1); float pl=smoothstep(.60,.66,a.r*.7+w*.4); c*=(.55+1.05*r2)*(1.-.72*cr); c=lerp(c,float3(.44,.29,.165)*(.6+.8*r2),pl*.85); c=lerp(c,float3(.10,.13,.055)*(.6+b.g),smoothstep(.56,.70,b.b*.5+a.b*.55)*.5); sH=lerp(r1*1.6+r2*.7,.8+r2*.15,pl); sR=.92; sB=.022; }
+    else if(kd<3.5){ float2 q=g+(float2(b.r,b.g)-.5)*.012; float r=length(q),an=atan2(g.y,g.x)+sd*3.+(d.r-.5)*.5*step(.01,r),w=TX(tNoise,g*3.+sd).r,ring=.5+.5*sin(r*420.+w*7.),k0=abs(frac(an*.4775)-.5)*2.09*r,ck=smoothstep(.0028,.0006,k0-.0016*smoothstep(.10,.02,r))*smoothstep(.004,.02,r)*step(.35,frac(floor(an*.4775)*.37+sd*3.7)); float fr=smoothstep(.0045,.0015,fwidth(r)); c*=.50+.42*lerp(.5,ring,fr)+.30*d.g+.12*a.r; c=lerp(c,c*float3(.55,.42,.32),smoothstep(.055,.0,r)*.55+.45*smoothstep(.45,.7,a.g*.6+b.b*.4)); c=lerp(c,((float3)(dot(c,((float3)(.34))))),.25*b.g); c*=1.-.85*ck; sH=ring*.15+d.r*.4-ck; sR=.86; sB=.004; }
+    else if(kd<4.5){ float wv=.5+.5*sin(g.y*760.),fd=smoothstep(.0035,.0008,fwidth(g.y)); c*=(.80+.34*a.r)*(1.-.07*wv*fd); c*=1.-.45*smoothstep(.60,.72,b.g*.55+a.g*.5); c=lerp(c*float3(.55,.5,.45),c,low); sH=a.r*1.6+b.r*.5+wv*.05*fd; sR=.9; sB=.010; }
+    else if(kd<5.5){ float f1=abs(TX(tNoise,vLP.xy*.8+vLP.zz*.6+sd).r*2.-1.),f2=abs(TX(tNoise,vLP.xz*2.3+vLP.yy*1.7+sd).g*2.-1.); c*=.7+.6*f1; sH=(1.-f1)*1.7+(1.-f2)*.8; sR=.24+.25*b.g; sB=.022; }
+    else if(kd<6.5){ float ed=a.g*.55+b.r*.45+(1.-low)*.16,ch=smoothstep(.645,.665,ed),rs=smoothstep(.56,.66,ed),dr=smoothstep(.50,.72,TX(tNoise,float2(g.y*3.+sd,g.x*.35)).b)*.5; float3 ru=lerp(float3(.16,.055,.020),float3(.36,.15,.05),d.g); c*=.74+.45*a.r; c=lerp(c,c*.6+ru*.35,max(rs*.6,dr*.55)); c=lerp(c,ru*(.6+.7*b.b),ch); c=lerp(c*.55,c,low); sR=lerp(.40+.25*a.b,.90,max(ch,rs*.5)); sH=-ch*.9+d.r*ch*.7+b.g*.12; sB=.004; }
+    else if(kd<7.5){ float sc=smoothstep(.71,.74,TX(tNoise,float2(g.x*3.+g.y*17.,g.y*.7)+sd).g); c*=.86+.22*a.r; c=lerp(c,((float3)(.32)),sc*.35); c=lerp(c*.55,c,low); sR=.24+.22*a.b+.3*sc; sH=b.r*.2; sB=.002; }
+    else if(kd<8.5){ float br=TX(tNoise,float2(g.x*.6,g.y*24.)+sd).r; c*=.75+.5*br; float rs=smoothstep(.63,.72,a.g*.6+b.r*.45); c=lerp(c,float3(.26,.11,.045)*(.5+d.g),rs*.8); sM=.85*(1.-rs); sR=lerp(.30+.25*br,.9,rs); sH=br*.2+rs*d.r*.6; sB=.003; }
+    else if(kd<9.5){ c*=.8+.5*a.r; c=lerp(c,float3(.10,.09,.075),(1.-low)*.5+.18*b.g); sR=.62+.25*b.r; sH=d.r*.4+b.r*.3; sB=.003; }
+    else if(kd<10.5){ float pit=smoothstep(.66,.76,d.r*.6+b.b*.5); c*=(.66+.5*a.r)*(.82+.36*d.g); c*=1.-.5*pit; c=lerp(c,c*float3(.45,.47,.36),smoothstep(.52,.70,a.g*.6+b.g*.4+(1.-low)*.3)*.8); sH=b.r*.6+d.g*.5-pit; sR=.93; sB=.007; }
+    else if(kd<11.5){ c*=.92+.14*b.r; sH=a.r*2.+b.g*.8+d.r*.3; sR=.8; sB=.02; }
+    else if(kd<12.5){ float sc=smoothstep(.62,.70,TX(tNoise,float2(g.x*9.,g.y*1.3)+sd).g*.7+a.r*.3); c*=.80+.35*a.r; c=lerp(c,c*.5+.10,sc*.5); c=lerp(c*.6,c,low); sR=.38+.3*sc; sH=b.r*.25; sB=.003; }
+    else if(kd<13.5){ float f1=abs(TX(tNoise,vLP.xz*.9+vLP.yy*.5+sd).r*2.-1.); float2 wv=sin(g*900.); float fd=smoothstep(.003,.0006,fwidth(g.x)+fwidth(g.y)); c*=(.72+.5*a.r)*(1.+.14*wv.x*wv.y*fd); c=lerp(c*.55,c,low); sH=(1.-f1)*1.8+b.g*.5; sR=.58+.2*a.g; sB=.022; }
+    else if(kd>15.5){ float2 h=g*float2(150.,173.),i=floor(float2(h.x+.5*glmod(floor(h.y),2.),h.y)); float fd=smoothstep(.006,.0015,fwidth(g.x)+fwidth(g.y)),cl=frac(sin(dot(i,float2(12.98,78.2)))*43758.5); c*=(.72+.4*a.r)*lerp(1.,.75+.5*cl,fd*.6); c=lerp(c,float3(.10,.09,.075),smoothstep(.60,.78,a.g*.55+b.r*.5)*.6); sR=.26+.3*b.g; sH=cl*fd*.25; sB=.002; }
+    else if(kd>14.5){ float z=abs(g.y); float2 dl=float2(fwidth(g.x)*2.1,fwidth(g.y)*.084); float fd=smoothstep(.010,.0025,max(min(dl.x,.05),dl.y)); float3 rb=c; float pt=smoothstep(.06,.12,dot(c,((float3)(.33)))); 
+      if(g.y>8.){ c*=.45; sR=.95; sH=0.; } else if(z<1.05){ float gr=max(smoothstep(.055,.02,abs(z-.36)),smoothstep(.05,.02,z)),si=smoothstep(.12,.05,abs(frac(g.x*36.+z*1.1+.5*step(0.,g.y))-.5))*smoothstep(.40,.5,z)+.7*smoothstep(.07,.02,abs(frac(g.x*72.+z*.6)-.5))*step(.08,z)*step(z,.30); float h=1.-min(1.,gr+si); sH=h*1.3*fd+b.r*.3; sB=.006; c*=lerp(1.,.30+.80*h,fd); c=lerp(c,float3(.075,.071,.066)*(.7+.6*b.r),(1.-pt)*.55*h); sR=.86; }
+      else { float v=(3.-z)/.62*.1+0.; float e=(z-2.)/1.; float rl=(1.-e)*.13,tx=0.; float vv=(rl-.045)/.055; if(vv>0.&&vv<1.) tx=TX(tTy,float2(g.x*2.,vv)).r; float rib=smoothstep(.05,.02,abs(e-.16))+smoothstep(.05,.02,abs(e-.80)); sH=(tx*.9+rib*.7)*fd+b.g*.2; sB=.005; c*=.85+.5*a.r; c=lerp(c,c*1.9+.012,tx*.5*fd*(1.-pt)); sR=.62+.25*b.r; v*=1.; }
+      float ch=smoothstep(.52,.60,a.g*.5+b.b*.5)*pt; c=lerp(c,((float3)(.022)),ch); c=lerp(c,c*.35+float3(.085,.074,.058)*.55,smoothstep(.45,.75,a.b*.6+d.r*.4)*.65*(1.-.5*pt)); }
+    else { float s1=TX(tNoise,float2(g.x*2.+g.y*1.1,g.y*19.-g.x*3.)+sd).r,s2=TX(tNoise,float2(g.y*2.2-g.x*.8,g.x*23.+g.y*5.)+sd*2.).g,s3=TX(tNoise,(g.xy+g.yx*float2(.7,-.7))*float2(3.,31.)).b; float st=max(max(s1,s2),s3); c*=lerp(.28,1.75,smoothstep(.42,.80,st)); c=lerp(c,c*float3(.62,.60,.50),a.g*.6); sH=st*2.4; sR=.95; sB=.020; }
+    Coated(tGr,tMw,g,sd,kd,c,sH,sR); diffuseColor.rgb=c; }
+	roughnessFactor=0.55;
+	roughnessFactor=sR;
+	metalnessFactor=0.1;
+	metalnessFactor=sM;
+	normal=bumpW(normal,sH,sB);
+	totalEmissiveRadiance+=float3(0.0, 0.0, 0.0);
+	OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normalize(normal)); OutRough=saturate(roughnessFactor); OutMetal=saturate(metalnessFactor); OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0;
+}
+}

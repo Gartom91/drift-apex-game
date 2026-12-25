@@ -1,0 +1,18 @@
+// Zapisuje wszystkie auta oryginału: nadwozie, cztery wzory felg i trzy spojlery na każde. Dalej obrabia je Tools/car.py.
+// node Tools/export-cars.mjs <folder gry> [auta po przecinku]
+import fs from 'node:fs'; import path from 'node:path'; import { headless } from './headless.mjs'; import { daxOf } from './dax.mjs';
+const [, , GAME, LIST = ''] = process.argv, OUT = 'Intermediate/Export'; fs.mkdirSync(OUT, { recursive: true }); globalThis.desktop = { asset: async (n) => { const b = fs.readFileSync(path.join(GAME, 'public/assets', n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); } };
+const { THREE, L, GFX } = await headless(path.resolve(GAME)), Dax = daxOf(THREE); GFX.hd = true; const { CarModel, RIMS, RIM_COLORS } = await L('/src/cars/model.js'), { CARS, CAR_IDS } = await L('/src/cars/specs.js'), { SHAPES } = await L('/src/cars/shapes.js');
+const lin = (c) => new THREE.Color(c).toArray().map((v) => +v.toFixed(5)), info = { rimColors: RIM_COLORS.map(lin), rims: RIMS.map((r) => r.name), cars: {} };
+for (const CAR of LIST ? LIST.split(',') : CAR_IDS) {
+  const C = new Dax(), car = new CarModel(CAR, {}), mats = {}, seen = new Map([[car.paint, 'paint'], [car.glass, 'glass'], [car.solid, 'solid'], [car.rimMat, 'rim'], [car.discMat, 'disc'], [car.calMat, 'caliper']]), S = car.S;
+  const mat = (m) => { if (!seen.has(m)) seen.set(m, `m${seen.size}`); const n = seen.get(m); mats[n] ??= { color: m.color.toArray(), rough: m.roughness, metal: m.metalness, coat: m.clearcoat || 0, vc: !!m.vertexColors, two: m.side === 2 }; return n; }; car.root.updateMatrixWorld(true); seen.set(car.wheels[0].spin.children[0].material, 'rubber');
+  const wings = new Set(car.parts.wing.filter(Boolean)), body = (M, f) => M.body.traverse((o) => { if (o.isMesh && o.geometry.index?.count) f(o); });
+  // lusterka i spojler mogą odpaść, więc są osobnymi siatkami z nazwą części
+  const lose = new Map(); for (const k in car.parts) if (k !== 'wing') for (const o of car.parts[k]) if (o) lose.set(o, k);
+  body(car, (o) => { if (!wings.has(o)) C.mesh(o.geometry, `body_${mat(o.material)}`, seen.get(o.material), { m: o.matrixWorld, info: { part: 'body', ...(lose.has(o) ? { lose: lose.get(o) } : {}) } }); });
+  for (const w of ['lip', 'duck', 'gt']) { const M = new CarModel(CAR, { wing: w }); M.root.updateMatrixWorld(true); for (const o of M.parts.wing) if (o?.geometry.index?.count) C.mesh(o.geometry, `wing_${w}`, o.material === M.solid ? 'paint' : 'carbon', { m: o.matrixWorld, info: { part: 'body', wing: w, lose: 'wing' } }); }
+  car.wheels.forEach((q, i) => { const inv = q.hub.matrixWorld.clone().invert(), out = (o, n, m, x) => C.mesh(o.geometry, `wheel${i}_${n}`, m, { m: inv.clone().multiply(o.matrixWorld), info: { part: o.parent === q.spin ? 'spin' : 'hub', wheel: i, ...x } }); q.hub.traverse((o) => { if (!o.isMesh || !o.geometry.attributes.position?.count || o === q.rim) return; out(o, mat(o.material), seen.get(o.material)); }); });
+  RIMS.forEach((_, k) => { car.setRim(k, 0); car.root.updateMatrixWorld(true); car.wheels.forEach((q, i) => { const inv = q.hub.matrixWorld.clone().invert(); C.mesh(q.rim.geometry, `wheel${i}_rim${k}`, 'rim', { m: inv.multiply(q.rim.matrixWorld), info: { part: 'spin', wheel: i, rim: k } }); }); });
+  C.head.car = { id: CAR, name: CARS[CAR].name, mats, zo: car.zo * 100, hubs: car.wheels.map((q) => [q.hub.position.z * 100, -q.hub.position.x * 100, q.hub.position.y * 100]), wheelR: CARS[CAR].wheelR * 100, exhaust: car.exhausts.map((e) => [e.x, e.y, e.z + car.zo]), eye: car.eye.toArray(), hood: [0, car.topAt(S.ws[0][1] + 0.12) + 0.17, S.ws[0][1] + 0.05], shape: S, wing: S.wing, rim: CARS[CAR].rim }; C.save(`${OUT}/car_${CAR}.dax`);
+}

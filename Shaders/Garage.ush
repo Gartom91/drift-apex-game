@@ -1,0 +1,65 @@
+// Garaż z Tools/garage.py. Rodzaj powierzchni w UV1.x: 0 cegła, 1 posadzka, 2 brama, 3 farba na stali, 4 goła stal, 5 deski, 6 guma, 7 strop; UV1.y = 1 na startych krawędziach.
+#pragma once
+#define DAX_NT 32
+#define DAX_NS 24
+#define DAX_NH 12
+#define DAX_WET 0.0
+#define DAX_SUN float3(0, 1, 0)
+#include "/DriftApex/Dax.ush"
+#include "/DriftApex/Detail.ush"
+namespace Dax {
+float3 GarageShade(Texture2D NoiseIn, Texture2D Mc, Texture2D Bc, Texture2D Bn, Texture2D Fc, Texture2D Fn, Texture2D Cc, Texture2D Cn, Texture2D Gr, Texture2D Mw, Texture2D Rw, float3 WP, float3 Nu, float2 U, float2 K, float3 Vc, float3 Cam, out float3 OutN, out float Rough, out float Metal, out float Spec)
+{
+	tNoise = NoiseIn; vWPos = FromUE(WP) * .01; cameraPosition = FromUE(Cam) * .01; const int k = int(round(K.x)); const float3 P = FromUE(WP - Cam) * .01; float3 N = normalize(FromUE(Nu)), c = Vc; const float edge = K.y, px = Px(U), near = smoothstep(.0045, .0010, px); Rough = .6; Metal = 0; Spec = k == 1 ? 1 : .5; const float4 n1 = TX(tNoise, U * .37 + vWPos.y * .11), n2 = TX(tNoise, U * 1.9 + .3);
+	if (k == 0)
+	{
+		// cegła; do 1,32 m ciemna farba olejna, która wypełnia fugi i odpryskuje
+		const float2 q = U / 1.5; const float4 S = TX(Bc, q), Q = TX(Bn, q), g = TX(Gr, U * 2); c = sq(S.rgb) * 1.5 * lerp(1, Q.a, .8) * (.55 + .75 * TX(tNoise, U * .06).r); float2 n = dn(Q); Rough = clamp(Q.b + .08, .1, 1);
+		const float line_ = 1.32 + (n2.r - .5) * .010 + (S.a - .5) * .012, low = smoothstep(line_ + .002 + px, line_ - .002 - px, U.y), chip = low * smoothstep(.70, .73, n1.r * .45 + n2.g * .35 + (1 - S.a) * .18 + smoothstep(.35, 0, U.y) * .10); const float3 paint = float3(.050, .052, .055) * (.72 + .55 * S.a) * (.85 + .3 * n1.g); c = lerp(c, paint, low * (1 - chip)); c *= 1 - .35 * chip; Rough = lerp(Rough, .34 + .22 * n2.b, low * (1 - chip));
+		{ const float band = smoothstep(.022, .020, abs(U.y - 1.352)); c = lerp(c, float3(.55, .10, .015) * (.8 + .3 * S.a), band * smoothstep(.74, .70, n2.g * .6 + n1.b * .5)); } // pomarańczowy pasek nad lamperią
+		c *= lerp(1, .74 + .52 * g.b, near); c *= 1 - .45 * smoothstep(.30, .0, U.y + (n1.r - .5) * .25); const float drip = smoothstep(.60, .78, TX(tNoise, float2(U.x * 1.7, U.y * .06)).g) * smoothstep(2.2, 5.6, U.y); c *= 1 - .30 * drip; N = nUV(N, P, q, n * lerp(1.35, .85, low) + dn(g) * .35 * near);
+	}
+	else if (k == 1)
+	{
+		// szlifowany beton pod żywicą: dylatacje, ślady opon, żółte linie stanowiska, plamy oleju i rysy
+		const float2 q = vWPos.xz, uv = q / 3; const float2 dx = DAX_DX(uv), dy = -DAX_DY(uv); const float4 S = Ut(Fc, uv, dx, dy), Q = Ut(Fn, uv, dx, dy), m = TX(Mc, q * .055), w = TX(Rw, q / 5.3 + .4), g = TX(Gr, q * 2), a = TX(tNoise, q * .9); c = sq(S.rgb) * .36 * (.6 + .7 * m.r); const float j2 = min(abs(frac(q.x / 3.5 + .5) - .5), abs(frac(q.y / 3.5 + .5) - .5)) * 3.5, jn = smoothstep(.006 + px, .003, j2); c *= 1 - .62 * jn;
+		Rough = clamp(lerp(.035, .13, smoothstep(.35, .7, m.r)) + max(Q.b - .55, 0) * .22, .03, .32);
+		const float tr = smoothstep(.5, .72, TX(tNoise, float2(q.x * .7, q.y * .07)).g) * smoothstep(1.3, .6, abs(abs(q.x) - .8) + .3); c *= 1 - .5 * tr; Rough += .10 * tr;
+		const float ln = smoothstep(.052 + px, .052 - px, abs(abs(q.x) - 2.6)) * smoothstep(3.6 + px, 3.6 - px, abs(q.y)), worn = smoothstep(.50, .40, a.r * .6 + w.b * .5 + tr * .2); c = lerp(c, float3(.55, .33, .02) * (.55 + .25 * g.b), ln * worn); Rough = lerp(Rough, .30, ln * worn);
+		const float oil = smoothstep(.60, .74, TX(tNoise, q * .43 + .7).r * .7 + a.b * .35) * smoothstep(3.4, 1.2, length(q * float2(1, .6))); c *= 1 - .55 * oil; Rough = lerp(Rough, .07, oil * .7); const float scr = w.b * smoothstep(.35, .7, a.g) * near; c = lerp(c, c * 1.5 + .012, scr * .5); Rough = saturate(Rough + .10 * scr + (g.b - .5) * .03 * near);
+		{ const float wl = min(min(q.y + 7.5, 11.5 - q.y), min(q.x + 9, 11 - q.x)); const float dirt = smoothstep(.55, .02, wl + (a.r - .5) * .5); c *= 1 - .5 * dirt; Rough = lerp(Rough, .75, dirt * .8); }
+		N = normalize(N + float3(dn(Q).x, 0, dn(Q).y) * .10 * (1 - .7 * oil)); N = bumpN(N, P, -jn * .0015 * smoothstep(.0035, .0012, px), 1);
+	}
+	else if (k == 2)
+	{
+		// lakierowana blacha bramy: wgniotki, zacieki, zdrapania na grzbietach żeber, brud od dołu
+		const float2 q = vWPos.xy; const float4 g = TX(Gr, q * 2), w = TX(Mw, q * .9), w2 = TX(Mw, q * float2(.31, .47) + .3), d = TX(tNoise, q * .55), st = TX(tNoise, float2(q.x * 2.3, q.y * .09)); const float rib = smoothstep(-7.393, -7.386, vWPos.z); c = float3(.200, .212, .235) * (.82 + .26 * d.g) * lerp(1, .85 + .3 * g.b, near); Rough = .40 + .18 * d.r; Metal = .15; c *= 1 - .28 * smoothstep(.45, .75, st.r);
+		const float sc = saturate(w.g * near * .8 + w2.g * smoothstep(.45, .7, d.b)) * lerp(.35, 1, rib); c = lerp(c, .42, sc * .55); Metal = lerp(Metal, .9, sc * .6); const float ru = smoothstep(.74, .79, w.b * .5 + w2.b * .5 + .17 * smoothstep(.5, 0, q.y) + .04 * rib); c = lerp(c, lerp(float3(.06, .024, .010), float3(.21, .088, .034), w.a), ru); Rough = lerp(Rough, .92, ru); Metal *= 1 - ru; c *= 1 - .42 * smoothstep(.7, .0, q.y + (d.r - .5) * .5); N = bumpN(N, P, (d.r - .5) * .010 + (d.b - .5) * .004 + (g.a - .5) * .00020 * near, 1);
+	}
+	else if (k == 3)
+	{
+		const float4 g = TX(Gr, U * 2), w = TX(Mw, U * 1.3 + .17), w2 = TX(Mw, U * .37 + .6); const float l = dot(Vc, .333); c *= (.86 + .24 * n1.g) * lerp(1, .88 + .24 * g.b, near); Rough = .30 + .20 * n1.r; const float ch = saturate(edge * smoothstep(.36, .52, n2.r * .5 + w.b * .4) + smoothstep(.735, .75, w2.b * .55 + w.b * .45)) , sc = w.g * near * .6 * smoothstep(.3, .6, n1.b); c = lerp(c, c * .6 + .10, sc); c = lerp(c, lerp(.30, float3(.16, .080, .040), smoothstep(.45, .60, n2.g)), ch); Metal = ch * .7; Rough = lerp(Rough + .08 * (g.b - .5), .55, ch); N = bumpN(N, P, ((g.a - .5) * .00012 - ch * .00025) * near, 1);
+	}
+	else if (k == 4) { const float4 w = TX(Mw, U * 1.7), g = TX(Gr, U * 2); c *= (.75 + .4 * w.r) * (.9 + .2 * g.b); Metal = .95; Rough = .28 + .22 * n2.r + .1 * w.r; c = lerp(c, .62, w.g * .4 * near); const float ru = smoothstep(.62, .70, n1.r * .5 + w.b * .5); c = lerp(c, float3(.14, .062, .028), ru * .8); Metal *= 1 - ru; Rough = lerp(Rough, .88, ru); N = bumpN(N, P, (w.a - .5) * .00012 * near, 1); }
+	else if (k == 5)
+	{
+		// deska: słoje wzdłuż, plamy i nacięcia po pracy
+		const float2 q = float2(vWPos.x, vWPos.z); const float id = floor((vWPos.x + 8.9) / .175), gr = TX(tNoise, float2(vWPos.x * 9 + id * 3.7, vWPos.z * .35)).r, fi = TX(tNoise, float2(vWPos.x * 41 + id, vWPos.z * 1.1)).g; const float4 w = TX(Mw, q * 1.1), d = TX(tNoise, q * .8 + id); c *= .62 + .55 * gr + .28 * (fi - .5); c *= 1 - .55 * smoothstep(.52, .70, d.r * .6 + d.b * .4); c = lerp(c, c * 1.7 + .02, w.g * .6 * near); Rough = .62 + .25 * fi; N = bumpN(N, P, (fi - .5) * .0010 * near - w.g * .0005 * near, 1);
+	}
+	else if (k == 6) { const float4 g = TX(Gr, U * 3); c *= .8 + .5 * g.b; c = lerp(c, float3(.085, .078, .068), .30 * smoothstep(.45, .7, n2.g)); Rough = .80 + .12 * (g.b - .5); N = bumpN(N, P, (g.a - .5) * .0003 * near, 1); }
+	else { const float2 q = U / 2.6; const float4 S = TX(Cc, q), Q = TX(Cn, q); c = sq(S.rgb) * Vc * (.7 + .5 * TX(tNoise, U * .05).g); Rough = saturate(Q.b + .1); N = nUV(N, P, q, dn(Q)); }
+	{ const float3 a = DAX_DX(N), b = DAX_DY(N); const float w = min(.25, .5 * (dot(a, a) + dot(b, b))); Rough = sqrt(saturate(Rough * Rough + w * (k == 1 ? .15 : 1))); } OutN = ToUE(N); return max(c, 0);
+}
+/** Zeskanowane przedmioty: kolor + wysokość (albo metaliczność) i normalna + chropowatość + zacienienie. */
+/** Skany przedmiotów na mokrej ulicy (Tools/skany.py): wspólny obraz, w alfie barwy metal, w drugim chropowatość i cień wgłębień. Deszcz przyciemnia i wygładza to, co zwrócone w górę, a po bokach zostawia zacieki. */
+float3 SkanShade(Texture2D NoiseIn, Texture2D Sc, Texture2D Sn, float3 WP, float3 Nu, float2 U, float3 Cam, float3 Ic, out float3 OutN, out float Rough, out float Metal)
+{
+	tNoise = NoiseIn; vWPos = FromUE(WP) * .01; cameraPosition = FromUE(Cam) * .01; const float3 P = FromUE(WP - Cam) * .01, N0 = normalize(FromUE(Nu)); const float4 S = TX(Sc, U), Q = TX(Sn, U); const float3 N = nUV(N0, P, U, dn(Q) * 1.15);
+	const float2 q = abs(N0.x) > abs(N0.z) ? vWPos.zy : vWPos.xy; const float n1 = TX(tNoise, vWPos.xz * 1.9 + vWPos.y * .7).r, n2 = TX(tNoise, q * float2(5.5, .7)).g, up = smoothstep(.15, .85, N.y), wet = saturate(up * smoothstep(.25, .6, n1 + .25) + smoothstep(.55, .75, n2) * .55 * step(N0.y, .8));
+	Metal = S.a; Rough = clamp(lerp(Q.b, min(Q.b, .16 + .12 * n1), wet * .85), .07, 1); OutN = ToUE(normalize(lerp(N, N0, wet * up * .5))); return sq(S.rgb) * lerp(1, Q.a, .7) * Ic * (1 - .38 * wet * (1 - Metal) * smoothstep(.15, .7, Q.b));
+}
+float3 ScanShade(Texture2D NoiseIn, Texture2D Sc, Texture2D Sn, float3 WP, float3 Nu, float2 U, float3 Cam, bool bMetal, out float3 OutN, out float Rough, out float Metal)
+{
+	tNoise = NoiseIn; vWPos = FromUE(WP) * .01; cameraPosition = FromUE(Cam) * .01; const float3 P = FromUE(WP - Cam) * .01; const float4 S = TX(Sc, U), Q = TX(Sn, U); OutN = ToUE(nUV(normalize(FromUE(Nu)), P, U, dn(Q) * 1.3)); Rough = clamp(Q.b, .08, 1); Metal = bMetal ? S.a : 0; return sq(S.rgb) * lerp(1, Q.a, .7);
+}
+}

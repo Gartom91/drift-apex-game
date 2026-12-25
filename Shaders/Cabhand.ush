@@ -1,0 +1,11 @@
+// Prostowanie palców rękawicy, gdy dłoń puszcza wieniec: src/cars/hand.js, OPEN. Osobny plik, bo liczy się w shaderze wierzchołków.
+#pragma once
+#define DAX_NT 1
+#define DAX_NS 1
+#define DAX_NH 1
+/** L: położenie w układzie siatki [cm], O: wagi obrotu w kostkach i stawach środkowych. Zwraca przesunięcie w układzie siatki. */
+float3 HandOpen(float3 L, float2 O, float Open)
+{
+	float2 p = float2(-L.y, L.x) * .01, q = p; for (int j = 0; j < 2; j++) { const float2 c = j ? float2(.0352, .012) : float2(.0118, .0296); const float a = Open * (j ? O.x * .8 : O.y * .75), cs = cos(a), sn = sin(a); const float2 d = q - c; q = c + float2(cs * d.x + sn * d.y, -sn * d.x + cs * d.y); }
+	q -= p; return float3(q.y, -q.x, 0) * 100;
+}

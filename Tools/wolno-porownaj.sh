@@ -1,0 +1,3 @@
+# Ile rzeczy zostaje w aucie przy powolnym wjeżdżaniu, stary i nowy program obok siebie: wolno-porownaj.sh <stary.exe> "<trasy>" "<prędkości>"
+cd "$(dirname "$0")/.."; O=$1; L=0; for t in $2; do for v in $3; do for e in $O zderzenia; do (KTO=1 timeout 85 ./Intermediate/Zderzenia/$e.exe Content/Drift wolno $t $v > Intermediate/T/wd_${e}_${t}_$v.txt 2>&1) & done; done; done; wait
+for t in $2; do for v in $3; do for e in $O zderzenia; do echo "$e $t $v: $(grep -ao '[0-9 ][0-9]*/ *[0-9]* do' Intermediate/T/wd_${e}_${t}_$v.txt | tr '/' ' ' | awk '{a+=$1; b+=$2} END {print a" z "b}')"; done; done; done

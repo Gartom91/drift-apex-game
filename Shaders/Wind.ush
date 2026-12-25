@@ -1,0 +1,28 @@
+// Wiatr dla instancji roślin. Wejście w cm, wyjście w cm, układ silnika.
+// Org to miejsce pnia (początek układu instancji w świecie), jak w src/render/patch.js: cała roślina ma jedną fazę, więc się kołysze, a nie skręca.
+// Time musi pochodzić z węzła Time, a nie z View.GameTime: tylko wtedy silnik zna położenie liści z poprzedniej klatki i nie rozmywa ich na oślep.
+#pragma once
+#include "/DriftApex/Engine.ush"
+/** 1 blisko, 0 za granicą, od której silnik wyłącza ruch (WorldPositionOffsetDisableDistance): roślina wycisza się płynnie, a nie przeskakuje. */
+float DaxCalm(float3 Org, float3 Cam, float From, float To) { return 1 - smoothstep(From, To, length(Org - Cam)); }
+/** Podmuch 0–1 w miejscu p (metry gry): ten sam wzór co Breeze::Gust w DriftCore, więc trawa kładzie się dokładnie wtedy, gdy wiatr pcha auto. Wv: kierunek, średnia prędkość i ile dokłada podmuch (m/s). */
+float DaxGust(float2 p, float Time, float4 Wv)
+{
+	const float u = dot(p, Wv.xy) - 11 * Time, v = p.y * Wv.x - p.x * Wv.y; return smoothstep(-.6, 1.1, .62 * sin(u * .041 + 1.3 * sin(v * .017 + u * .006)) + .38 * sin(u * .0235 + v * .029 + 1.9) + .30 * sin(u * .093 - v * .021 + 4.1));
+}
+/** Kierunek wiatru w układzie silnika. */
+float2 DaxDown(float4 Wv) { return float2(Wv.y, -Wv.x); }
+/** Trawy i krzewy: pochylają się z podmuchem i falują, a fala biegnie z wiatrem; cała roślina ma jedną fazę, więc się nie skręca. */
+float3 DaxWind(float3 Org, float3 Local, float3 Cam, float Time, float Amp, float4 Wv)
+{
+	const float calm = DaxCalm(Org, Cam, 2800, 4600); if (calm <= 0) return 0; const float2 p = float2(-Org.y, Org.x) * .01; const float h = max(Local.z * .01, 0), ph = dot(p, float2(.13, .17)) + frac(sin(dot(floor(p * 7), float2(12.99, 78.23))) * 4375.5) * 1.6, V = (Wv.z + Wv.w * DaxGust(p, Time, Wv)) * .1, w = min(V, 1.9);
+	const float a = .55 * Amp * h * min(h, 1.4) * calm, run = dot(p, Wv.xy) * 1.7 - Time * 6.5, al = a * (.75 * w + (.22 + .30 * w) * sin(Time * 2.3 + ph) + .30 * w * sin(run + ph) + .10 * w * sin(Time * 7.1 + ph * 3)), ac = a * (.18 + .16 * w) * sin(Time * 1.7 + ph * 1.9); const float2 d = DaxDown(Wv), o = d * al + float2(-d.y, d.x) * ac; const float l = min(length(o), h * .8);
+	return float3(o * (l / max(length(o), 1e-5)), -(h - sqrt(max(h * h - l * l, 0)))) * 100;
+}
+/** Rośliny położone przez koła i podwozie: źdźbła kładą się w kierunku jazdy i schodzą razem z dnem koleiny. Tr: środek okna mapy (metry gry), rozpiętość, czy działa. */
+float3 DaxLay(Texture2D T, SamplerState S, float4 Tr, float3 World, float3 Org)
+{
+	const float h = max(World.z - Org.z, 0); const float2 q = lerp(World.xy, Org.xy, smoothstep(18, 60, h)), p = float2(-q.y, q.x) * .01, // wysoka roślina kładzie się cała, od korzenia
+		 e = abs(p - Tr.xy); const float k = Tr.w * (1 - smoothstep(Tr.z * .42, Tr.z * .48, max(e.x, e.y))); if (k <= 0) return 0; const float4 t = T.SampleLevel(S, p / Tr.z, 0); const float b = t.b * k; if (b < .02) return 0;
+	const float2 d = (t.rg - .502) * 2; const float a = 1.42 * b; float z = h * cos(a); z = lerp(z, z / (1 + max(z, 0) / 16), smoothstep(.62, .88, b)); return float3(float2(d.y, -d.x) * h * sin(a), z - h - 6 * smoothstep(.5, .75, t.a * k)); // pod podwoziem nic nie wystaje ponad prześwit
+}

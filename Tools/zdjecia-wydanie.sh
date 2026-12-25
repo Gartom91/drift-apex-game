@@ -1,0 +1,3 @@
+# Zdjęcia do opisu gry, spakowana wersja bez okna, auto prowadzi bot: zdjecia-wydanie.sh "<trasa:auto:lakier:start ...>"
+cd "$(dirname "$0")/.."; E=${E:-"drift.Eye a;6.2;2.6;1.0;0;0;0.7;42|drift.Eye a;-6.5;-2.6;1.5;2;0;0.8;50|drift.Eye a;5;-3.4;0.8;0;0;0.7;45|drift.Eye a;-7;2.2;2.2;6;0;0.6;55|drift.Eye a;1;5.2;1.1;0.2;0;0.7;48"}
+for q in $1; do IFS=: read -r t c p m <<< "$q"; LIMIT=110 MANY=1 bash Tools/bench-game.sh wyd_$t -DriftBot -DriftBench=0 -DriftWarm=${WARM:-8} -DriftAt=$m "-DriftTry=$E" -DriftEvery=1.3 -DriftTrack=$t -DriftQuality=REALISTIC -DriftUp=quality -DriftPt -DriftCam=4 -DriftCar=$c -DriftPaint=$p 2>&1 | grep "== "; done

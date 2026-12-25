@@ -1,0 +1,5 @@
+# Przegląd nagrania z gry: głośność, przestery, przerwy i pasma co sekundę. python Blendera, Tools/wav-view.py plik.wav
+import sys, wave, numpy as np
+for f in sys.argv[1:]:
+    w = wave.open(f); r = w.getframerate(); x = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, 2) / 32768.; m = x.mean(1); print(f"{f}: {len(x) / r:.1f} s, {r} Hz, szczyt {np.abs(x).max():.3f}, próbek na granicy {(np.abs(x) > .999).sum()}, przerwy ≥5 ms zer {sum(1 for i in range(0, len(m) - 240, 240) if not m[i:i + 240].any())}")
+    for i in range(0, len(m) - r, r): s = m[i:i + r]; F = np.fft.rfftfreq(r, 1 / r); p = np.abs(np.fft.rfft(s * np.hanning(r))) ** 2; b = [10 * np.log10(p[(F >= a) & (F < c)].sum() / (p.sum() + 1e-9) + 1e-9) for a, c in ((20, 120), (120, 500), (500, 2000), (2000, 6000), (6000, 20000))]; j = np.abs(np.diff(s)).max(); print(f"  {i // r:2d} s: rms {s.std():.3f}, szczyt {np.abs(s).max():.2f}, największy skok {j:.3f}, pasma 20-120/500/2k/6k/20k: " + ' '.join(f'{v:.0f}' for v in b))

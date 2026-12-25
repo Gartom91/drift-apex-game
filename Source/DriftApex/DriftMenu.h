@@ -1,0 +1,33 @@
+#pragma once
+#include "Containers/Ticker.h"
+#include "Drift/Data.h"
+#include "DriftApex.h"
+#include "DriftModel.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "DriftMenu.generated.h"
+class ADriftCar; class ADriftGarage; class FJsonObject; class SWebBrowser; class SBorder; class SOverlay;
+namespace drift { class Sound; }
+/**
+ * Menu gry: strona Content/Web/menu.html (kod ekranów z oryginału) w przeglądarce silnika, nad obrazem z garażu albo z trasy.
+ * Strona woła funkcje z „API strony”, a silnik odpowiada wywołaniami obiektu DA w JavaScripcie. Zapis gry leży w Saved/profil.json.
+ */
+UCLASS()
+class DRIFTAPEX_API UDriftMenu : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+public:
+	virtual void Initialize(FSubsystemCollectionBase& C) override; virtual void Deinitialize() override; static UDriftMenu* Get(const UObject* Any);
+	/** Menu jest wyłączone w pomiarach i próbach, które same wybierają trasę i kończą grę. */
+	bool On() const { return bOn; } bool Racing() const { return bRace; } const FDriftRace& Race() const { return Order; } const FDriftSettings& Set() const { return Opt; } bool Shown() const { return bShown; } bool Paused() const { return bPaused; }
+	// ── API strony ──
+	UFUNCTION() void Ready(); UFUNCTION() void Exit(); UFUNCTION() void Fullscreen(); UFUNCTION() void Garage(const FString& Json); UFUNCTION() void Save(const FString& Json); UFUNCTION() void Settings(const FString& Json); UFUNCTION() void Strings(const FString& Json); UFUNCTION() void Sound(const FString& Name); UFUNCTION() void Screen(const FString& Name, bool bFull); UFUNCTION() void Start(const FString& Json); UFUNCTION() void Restart(); UFUNCTION() void Resume(); UFUNCTION() void Quit(); UFUNCTION() void Drag(double Dx);
+	// ── gra ──
+	/** Scena wczytana: pokazuje garaż albo oddaje stery. */ void SceneReady(); /** Trasy nie dało się wczytać: komunikat i powrót do garażu. */ void Failed(); void Progress(double P, const TCHAR* What); void Pause(); void Finish(const FString& Result); /** Zmiany klawiszami w trakcie jazdy, na przykład kamera. */ void Changed(const FString& Json);
+	void Attach(ADriftCar* C); void Attach(ADriftGarage* G); /** Napis w języku gracza. */ static FString T(const FString& Pl); /** Jeden dźwięk na całą grę, żeby muzyka nie urywała się między garażem a trasą. */ TSharedPtr<drift::Sound> Audio;
+	/** Klawisz albo przycisk pada; prawda, gdy menu go zużyło. */ bool Key(const FKey& K, bool bRepeat, bool bAlt); void Stick(double X, double Y);
+private:
+	bool Frame(float Dt); void Js(const FString& Code); void Show(bool bShow); void Open(); void Apply(); void Travel(); FString Profile() const; FIntPoint Size() const; static int32 Hz(); static FString Quote(const FString& S);
+	TSharedPtr<SWebBrowser> Web; TSharedPtr<SWidget> Root; TSharedPtr<class FDriftKeys> Keys; FTSTicker::FDelegateHandle Tick; FDriftRace Order; FDriftSettings Opt; TWeakObjectPtr<ADriftCar> Car; TWeakObjectPtr<ADriftGarage> Room; FString RoomLook; static TMap<FString, FString> Words; public: /** Wybrany język to japoński: te same znaki rysuje się wtedy inaczej niż w chińskim. */ static bool bKana; private:
+	bool bOn = false, bRace = false, bShown = false, bFull = false, bPaused = false, bReady = false, bBooted = false, bScene = false, bTrial = false; double TravelIn = -1, StickAt = 0, FpsT = 0, BootAt = 0; int32 FpsN = 0; FIntPoint Seen = FIntPoint(0, 0); FVector2D Held = FVector2D::ZeroVector; TArray<FString> Late;
+	/** Próba menu bez rąk (na osobnym zapisie proba.json, -DriftKeep go nie czyści): -DriftMenu="0.5:kod|2:kod" wykonuje kod strony po tylu sekundach, a „zdjecie nazwa” zapisuje obraz. Zegar stoi, gdy scena się wczytuje, chyba że polecenie zaczyna się od wykrzyknika. */ struct FCue { double At; FString Code; }; TArray<FCue> Cues; TMap<FName, float> PadSim; double CueT = 0; TArray<float> Frames; /** „fps nazwa” podaje średnią i najgorszy 1% od poprzedniego takiego polecenia, „bot 1” oddaje kierownicę automatowi. */ void Cue(const FString& Q);
+};

@@ -1,0 +1,32 @@
+// Z materiału „vend" oryginału. Plik tworzy Tools/shaders.mjs.
+#define DAX_WET 0.0
+#define DAX_SUN float3(0, 1, 0)
+#define DAX_ZO -0.0475
+#define DAX_NT 3
+#define DAX_NS 1
+#define DAX_NH 1
+#include "/DriftApex/Dax.ush"
+namespace Dax {
+static Texture2D tVend;
+
+static float3 vLP; static float3 vVt; static float2 vVu;
+
+static float3 vVe;
+static float vVr;
+/** WP, LP: położenie w świecie i w siatce (UE, cm); N, LN: normalna w świecie i w siatce; VC: kolor wierzchołka; IC: kolor instancji. */
+void Shade(Texture2D NoiseIn, Texture2D tVendIn, float3 WP, float3 LPu, float3 Nu, float3 LNu, float2 UV0, float2 UV1, float2 UV2, float4 VCp, float3 IC, float3 Cam, float3 LVu, float3 AXu, float3 AYu, float2 Pix, float Face, float Rnd, float S0, float Time, float4 Live, out float3 OutColor, out float3 OutNormal, out float OutRough, out float OutMetal, out float OutAlpha, out float OutMask, out float3 OutEmissive, out float OutCoat)
+{
+	tNoise=NoiseIn; tVend=tVendIn; uTime=Time; gl_FragCoord=Pix; daxMask=1; vWPos=FromUE(WP)*.01; cameraPosition=FromUE(Cam)*.01; vViewPosition=-vWPos; totalEmissiveRadiance=0;
+	const float3 LP=FromUE(LPu)*.01, N=normalize(FromUE(Nu)), LN=FromUE(LNu), VC=Unpack(VCp), LV=FromUE(LVu), AX=FromUE(AXu), AY=FromUE(AYu); normal=N; vNormal=normal; vLP=LP; vVt=float3(UV1,UV2.x); vVu=UV0; 
+	diffuseColor=float4(1.0,1.0,1.0,1.0);
+	diffuseColor.rgb*=VC;
+	diffuseColor.rgb*=IC;
+	{ float3 c=diffuseColor.rgb; if(vVt.y>.5){ float4 t=TX(tVend,vVu); c=lerp(c,t.rgb,t.a); } vVe=c*vVt.x*step(.001,vVt.x); vVr=vVt.z; float in1=step(.001,vVt.x); float4 a=TX(tNoise,vLP.xy*.8+vLP.zz*.6),b=TX(tNoise,vLP.xy*float2(3.,.5)+vLP.zz*2.3+.37); float d=smoothstep(.42,.0,vLP.y+(a.b-.5)*.3)*.6+smoothstep(.55,.75,b.g)*.22; d*=1.-in1; c=lerp(c*(.88+.2*a.r*(1.-in1)+.1*in1),float3(.055,.048,.04),d); vVr=lerp(vVr+.18*b.r*(1.-in1),.85,d); diffuseColor.rgb=c; }
+	roughnessFactor=0.3;
+	roughnessFactor=vVr;
+	metalnessFactor=0.0;
+	totalEmissiveRadiance+=vVe;
+	totalEmissiveRadiance+=float3(0.0, 0.0, 0.0);
+	OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normalize(normal)); OutRough=saturate(roughnessFactor); OutMetal=saturate(metalnessFactor); OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0;
+}
+}

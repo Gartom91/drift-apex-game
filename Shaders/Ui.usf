@@ -1,0 +1,16 @@
+// Generowanie klatek: to, co stoi w miejscu na ekranie (liczniki, mapa, menu, krople na obiektywie), idzie do NVIDII osobno od świata.
+#include "/Engine/Private/Common.ush"
+#include "Final.ush"
+#if DRIFT_LENS
+Texture2D World; SamplerState WorldSampler; float4 Lens; float4 Size; float Time;
+/** Krople na obiektywie: rysowane na gotowym świecie, z pełnym kryciem, więc nie jadą razem z drogą. */
+float4 LensPS(float4 P : SV_POSITION) : SV_Target0
+{
+	const float2 uv = P.xy * Size.zw; const float3 o = DaxFinal::Drops(uv, Size.x * Size.w, Time, Lens); if (!any(o != 0)) discard;
+	return float4(World.SampleLevel(WorldSampler, saturate(uv + o.xy), 0).rgb * (1 - .07 * o.z), 1);
+}
+#else
+Texture2D<float4> Back; RWTexture2D<float4> Out;
+/** Samo krycie z obrazu gotowego do pokazania. */
+[numthreads(8, 8, 1)] void MainCS(uint2 P : SV_DispatchThreadID) { Out[P] = Back[P].aaaa; }
+#endif

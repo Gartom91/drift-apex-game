@@ -1,0 +1,69 @@
+// Grunt poza drogą i żwirowe pobocze: rzeźba ze skanów, koleiny z ziemią na wierzchu, a zimą zaspy.
+#pragma once
+#include "/DriftApex/Cover.ush"
+namespace Dax {
+#if COVER_VERGE
+struct FVerge { float h, n, k, clod; FRut r; };
+/** Pobocze: drobny żwir, w którym koło zostawia płytki ślad i rozgarnia kamyki na boki. Sam asfalt zostaje płaski. */
+FVerge VergeAt(float2 p, float d, float hw)
+{
+	FVerge m = (FVerge)0; const float4 n0 = Nz(p, .045), n1 = Nz(p, .31); const float edge = hw - abs(d) + (n0.r - .5) * .5 + (n1.g - .5) * .35; m.k = smoothstep(.06, -.1, edge); if (m.k <= 0) return m;
+	m.clod = UtL(tG, p * .5, LodT(4096, 2)).a; const float n2 = Nz(p, 1.7).r; m.r = RutAt(p, (n1.b - .5) * .2 + (n2 - .5) * .2 + (m.clod - .5) * .24, m.clod); m.n = (lerp(.008, -.048 + m.r.tread * .006, m.r.bot) + m.r.berm * .036 * (1 - .6 * m.r.bot)) * m.k; m.h = m.n + (m.clod - .5) * .042 * m.k * (1 - .5 * m.r.bot); return m;
+}
+float Height() { uFoot = max(length(cameraPosition - vWPos), 1.) * .0017; return VergeAt(vWPos.xz, vR.x, vR.z).h; }
+/** Nachylenie śladu na poboczu; wg to punkt, w którym czytać żwir. */
+float2 VergeG(float2 wp, float d, float hw, out FVerge m, inout float2 wg)
+{
+	const float px = Foot(); uFoot = max(px, .0006); m = VergeAt(wp, d, hw); if ((m.k <= 0 || m.r.a <= 0) && !DAX_IDLE) { DAX_SKIP(0, 4) return 0; } const float2 lat = Slope(wp, d); if (DAX_ONE) return 0; const float e = clamp(px * 1.2, .006, .08); const FVerge x = VergeAt(wp + float2(e, 0), d + lat.x * e, hw), z = VergeAt(wp + float2(0, e), d + lat.y * e, hw); wg = OnWall(wp, m.r.a, x.r.a, z.r.a, m.n); return float2(x.n - m.n, z.n - m.n) / e;
+}
+void Verge(FVerge m, float2 wp, inout float3 c, inout float ro, inout float2 n)
+{
+	if (m.k <= 0 || m.r.a <= 0) return; const float2 dx = DAX_PX.xz, dy = DAX_PY.xz;
+	const float3 s = sq(Ut(tMu, wp / 1.1, dx / 1.1, dy / 1.1).rgb) * COVER_SOIL; c = lerp(c, lerp(c * .62, s, .55), m.r.bot * m.k); c *= lerp(1, lerp(.62, 1.14, m.clod), saturate(m.r.berm) * m.k); c *= 1 - .45 * m.k * RutShade(wp, m.n, .048, .036, 0, .5); n *= 1 - .45 * m.r.bot * m.k; ro = lerp(ro, .94, m.k * saturate(m.r.bot + m.r.berm));
+}
+#else
+struct FGnd { float h, n, hs, clod, sk, gv; FRut r; };
+FGnd GroundAt(float2 p, float sl, float e, float fo)
+{
+	FGnd m = (FGnd)0; const float4 n0 = Nz(p, .021), nf = Nz(p, .13), n1 = Nz(p, .9), n2 = Nz(p, 2.7); const float A = UtL(t1, p / COVER_KA, LodT(4096, COVER_KA)).a, B = UtL(t2, p / COVER_KB, LodT(4096, COVER_KB)).a, G = UtL(tG, p * .5, LodT(4096, 2)).a;
+	const float k = saturate(fo * 1.15 - .12 + (nf.g - .5) * 1.1 + (n0.r - .5) * .7), hk = smoothstep(-.14, .14, (B - A) * .8 + (k - .5) * 1.5), rk = smoothstep(.17, .30, sl + (nf.r - .5) * .2); m.gv = smoothstep(1.5, .2, e + (nf.r - .5) * 1.8) * (1 - rk); m.hs = lerp(lerp(A, B, hk), G, m.gv); float f = (n1.g - .5) * .02, d = (m.hs - .5) * lerp(COVER_AMP, .042, m.gv) * (1 - rk); float deep = lerp(COVER_DEEP, .048, m.gv), berm = lerp(COVER_BERM, .036, m.gv);
+#if COVER_SNOW
+	// pole: zmarszczki od wiatru w poprzek, na nich drobniejsze nierówności; na stromym śnieg się nie trzyma
+	const float4 s1 = Nz(p, .47), s2 = Nz(float2(p.x * .8 + p.y * .6, -p.x * .6 + p.y * .8), .91); m.sk = smoothstep(.54, .36, sl + (nf.r - .5) * .26 + (s1.b - .5) * .10 + (s2.g - .5) * .10); const float2 q = float2(dot(p, float2(.86, .51)), dot(p, float2(-.51, .86))); const float w = TXL(tNoise, float2(q.x * .037, q.y * .17), 0).g, w2 = TXL(tNoise, float2(q.x * .16, q.y * .71), 0).b;
+	m.clod = smoothstep(.30, .85, UtL(tSp, p / 1.6, LodT(4096, 1.6)).a); f = lerp(f, .035 + (w - .5) * .15 + (w2 - .5) * .035 + (s1.r - .5) * .05, m.sk); d *= 1 - .9 * m.sk; deep = lerp(deep, COVER_DEEP, m.sk); berm = lerp(berm, COVER_BERM, m.sk);
+#else
+	m.clod = UtL(tMu, p / 1.1, LodT(4096, 1.1)).a;
+#if COVER_MUDDY
+	{ const float mk = smoothstep(3.4, .2, e + (nf.r - .5) * 3) * (1 - rk); d = lerp(d, (m.clod - .5) * .062, mk); deep = lerp(deep, COVER_DEEP * 1.15, mk); }
+#endif
+#endif
+#if COVER_SNOW
+	// krawędź śladu rwie się kawałkami po kilkanaście centymetrów; drobniejszy szum robił ze ścianki rząd rozciągniętych zębów
+	const float cb = smoothstep(.25, .80, UtL(tSp, p / 1.6, max(LodT(4096, 1.6), 6)).a); m.r = RutAt(p, lerp((n1.g - .5) * .22 + (n2.r - .5) * .22, (n1.g - .5) * .20 + (n2.r - .5) * .05 + (cb - .5) * .16, m.sk), lerp(m.clod, cb, m.sk * .7));
+#else
+	m.r = RutAt(p, (n1.g - .5) * .22 + (n2.r - .5) * .22 + (m.clod - .5) * .26 + (m.hs - .5) * .12, m.clod);
+#endif
+	m.n = lerp(f, -deep + (m.clod - .5) * .012 + m.r.tread * .010, m.r.bot) + m.r.berm * berm * (1 - .6 * m.r.bot); m.h = m.n + d * (1 - m.r.bot) * (1 - .5 * saturate(m.r.berm)); return m;
+}
+float Height() { uFoot = max(length(cameraPosition - vWPos), 1.) * .0017; return GroundAt(vWPos.xz, 1 - normal.y, vE, vFo).h; }
+/** Nachylenie grubszej rzeźby (drobna siedzi w mapach normalnych) i dane miejsca. */
+float2 GroundG(float2 wp, float sl, float e, float fo, out FGnd m, out float2 wq) { wq = wp; const float px = Foot(); uFoot = max(px, .0006); const float s = clamp(px * 1.2, .006, .08); m = GroundAt(wp, sl, e, fo); if (px > .12 || DAX_ONE) return 0; const FGnd x = GroundAt(wp + float2(s, 0), sl, e, fo), z = GroundAt(wp + float2(0, s), sl, e, fo); wq = OnWall(wp, m.r.a, x.r.a, z.r.a, m.n); return float2(x.n - m.n, z.n - m.n) / s; }
+/** Kolor koleiny: rozdarta darń odsłania ziemię, a na bokach leżą wyrwane bryły. */
+void Soil(FGnd m, float2 wp, float2 wq, inout float3 c, inout float ro, inout float3 n)
+{
+	c *= 1 - .16 * m.r.bend; if (m.r.a <= 0) return; const float2 dx = DAX_PX.xz, dy = DAX_PY.xz;
+#if COVER_SNOW
+	const float4 n1 = TX(tNoise, wp * .9); const float b = m.r.bot * m.sk, w = saturate(m.r.berm) * m.sk; c = lerp(c, float3(.66, .695, .755) * (.90 + .18 * n1.g), b * .9); ro = lerp(ro, .50, b); c = lerp(c, float3(.86, .876, .905) * lerp(.80, 1.02, m.clod), w * .9); c = lerp(c, c * float3(.56, .67, .84), saturate(.42 * w * (1 - m.clod) + .30 * b * (1 - m.r.tread) + .75 * RutShade(wp, m.n, COVER_DEEP, COVER_BERM, 0, .5))); n *= 1 - .6 * max(b, w);
+#else
+	const float4 M = Ut(tMu, wq / 1.1, dx / 1.1, dy / 1.1), Mn = Ut(tMun, wq / 1.1, dx / 1.1, dy / 1.1); const float k = smoothstep(.26, .52, m.r.bot + m.r.berm * .75 - (m.hs - .5) * .30) * (1 - .45 * m.gv); float3 s = sq(M.rgb) * COVER_SOIL * lerp(1.12, .70, m.r.bot) * lerp(.7, 1, Mn.a); s *= lerp(1, lerp(.60, 1.2, m.clod), saturate(m.r.berm)); c = lerp(c, s, k); ro = lerp(ro, lerp(.95, COVER_SOILR, m.r.bot), k); const float2 q = dn(Mn) * lerp(1.1, .6, m.r.bot); n = lerp(n, float3(q.x, 0, q.y), k); c *= 1 - .50 * RutShade(wp, m.n, COVER_DEEP, COVER_BERM, 0, .5);
+#endif
+}
+/** Świeże pole śnieżne z drobnym ziarnem i niebieskawymi dołkami. */
+void Field(FGnd m, float2 wp, inout float3 c, inout float ro, inout float3 n)
+{
+#if COVER_SNOW
+	const float4 s1 = TX(tNoise, wp * .47), s2 = TX(tNoise, wp * 1.7), Sn = Ut(tSnn, wp / 2, DAX_PX.xz / 2, DAX_PY.xz / 2); c = lerp(c, float3(.86, .876, .905) * (.93 + .06 * s1.r + .05 * s2.g), m.sk); ro = lerp(ro, .82, m.sk); float2 q = dn(Sn) * .55; float r2 = ro; const float px = Foot(), k = smoothstep(.0045, .0012, px) * m.sk; if (k > 0) { const float r = frac(sin(dot(floor(wp * 260), float2(12.98, 78.2))) * 43758.5); if (r > .965) { const float a = r * 9137.; q += float2(cos(a), sin(a)) * .55 * k; ro = lerp(ro, .20, k); } } n = lerp(n, float3(q.x, 0, q.y), m.sk);
+#endif
+}
+#endif
+}

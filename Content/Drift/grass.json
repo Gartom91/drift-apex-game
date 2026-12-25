@@ -1,0 +1,86 @@
+{
+ "grass": {
+  "h": 0.3728,
+  "own": 0,
+  "end": 9000,
+  "shadow": 0,
+  "list": [
+   "grass_a",
+   "grass_b",
+   "grass_c",
+   "grass_d",
+   "grass_e"
+  ]
+ },
+ "tallgrass": {
+  "h": 0.971,
+  "own": 0,
+  "end": 14000,
+  "shadow": 1,
+  "list": [
+   "tallgrass_a",
+   "tallgrass_b",
+   "tallgrass_c"
+  ]
+ },
+ "plume": {
+  "h": 1.4684,
+  "own": 1,
+  "end": 16000,
+  "shadow": 1,
+  "list": [
+   "plume_a",
+   "plume_b",
+   "plume_c",
+   "plume_d"
+  ]
+ },
+ "reed": {
+  "h": 1.6157,
+  "own": 1,
+  "end": 16000,
+  "shadow": 1,
+  "list": [
+   "reed_a",
+   "reed_b",
+   "reed_c"
+  ]
+ },
+ "daisy": {
+  "h": 0.4207,
+  "own": 1,
+  "end": 9000,
+  "shadow": 0,
+  "list": [
+   "daisy_a",
+   "daisy_b",
+   "daisy_c"
+  ]
+ },
+ "bloom": {
+  "h": 0.38,
+  "own": 1,
+  "end": 8000,
+  "shadow": 0,
+  "list": [
+   "bloom_a",
+   "bloom_b",
+   "bloom_c",
+   "bloom_d",
+   "bloom_e"
+  ]
+ },
+ "leaf": {
+  "h": 0.022,
+  "own": 0,
+  "end": 7000,
+  "shadow": 0,
+  "list": [
+   "leaf_a",
+   "leaf_b",
+   "leaf_c",
+   "leaf_d",
+   "leaf_e"
+  ]
+ }
+}

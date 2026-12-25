@@ -1,0 +1,13 @@
+// Ustawienia oszczędniejszego światła odbitego. Wstawia je do shadera silnika Tools/promienie.mjs.
+#pragma once
+// Rozproszony promień leci bez ograniczeń: skracanie go nic nie przyspieszało
+#define DAX_FAR RAY_DEFAULT_T_MAX
+// Jaka część pikseli dostaje promień światła odbitego, t: odległość od kamery w cm. DLSS zna barwę i kształt każdej powierzchni (Shaders/Guides.usf), więc połowa wystarcza, a dalej od auta jeszcze mniej
+// Widok z góry (wąski kąt) ogląda auto z kilkudziesięciu metrów, więc odległość nic tam nie mówi: udział jest stały
+#define DAX_KEEP(t) (View.ViewToClip[0][0] > 1.38 ? .3 : .5 * lerp(1, .5, saturate(((t) - 750) / 900)) * lerp(1, .65, saturate(((t) - 2500) / 4000)))
+// Czy promień należy już do rozproszonego światła odbitego (r: szorstkość drogi od kamery): liście są dla niego pełne, nie szuka osobno szyb i nie robi trzeciego odbicia
+#define DAX_FULL(r) ((r) > .35)
+#define DAX_THIN(r) DAX_FULL(r)
+#define DAX_ENDS(r) DAX_FULL(r)
+// Liście bliżej kamery (cm) są niewidoczne
+#define DAX_LEAF 260

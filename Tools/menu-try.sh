@@ -1,0 +1,7 @@
+# Menu bez rąk w prawdziwym oknie: menu-try.sh <nazwa> "<sekundy:polecenie|...>" [parametry...]. Polecenia opisuje DriftMenu.h; na końcu zawsze „koniec". Dźwięk wyłączony.
+. "$(dirname "${BASH_SOURCE[0]}")/sciezki.sh"; export MSYS2_ARG_CONV_EXCL="*"; N="$1"; Q="$2"; shift 2; cd "$(dirname "$0")/.."; U="$SILNIK/Engine/Binaries/Win64/UnrealEditor.exe"; S=$(date +%s); mkdir -p Saved/Bench
+# GRA=1: spakowana gra zamiast edytora; zdjęcia trafiają potem do Saved/Bench projektu
+# KOPIA=Proba: inny folder w Build niż ten do grania. PELNY=1: tak jak u gracza, na całym ekranie
+if [ -n "$GRA" ]; then X=("Build/${KOPIA:-Gra}/Windows/DriftApex.exe"); else X=("$U" 'C:\UE5\DriftApex\DriftApex.uproject' -game); fi
+timeout ${LIMIT:-150} "${X[@]}" $([ -n "$PELNY" ] || echo "-ResX=${W:-1920} -ResY=${H:-1200} -windowed -ForceRes -WinX=0 -WinY=0") "-DriftMenu=$Q" -unattended -nosplash -nopause $([ -n "$OKNO" ] || echo -RenderOffScreen) ${SOUND--nosound} "-abslog=C:\\UE5\\DriftApex\\Saved\\Logs\\$N.log" "$@"; K=$?; [ $K = 124 ] && powershell -NoProfile -ExecutionPolicy Bypass -File Tools/zamknij.ps1 -Nazwa $N; [ -n "$GRA" ] && cp -u "Build/${KOPIA:-Gra}/Windows/DriftApex/Saved/Bench/"*.png Saved/Bench/ 2>/dev/null; echo "kod $K po $(( $(date +%s) - S )) s"
+grep -E "LogDrift|Error:|Fatal|Ensure|missing usage flag" "Saved/Logs/$N.log" | sed -E 's/^\[[^]]*\]\[ *[0-9]+\]//' | cut -c1-420 | awk '!s[$0]++' | grep -v "Ładowanie" | head -${MANY:-40}

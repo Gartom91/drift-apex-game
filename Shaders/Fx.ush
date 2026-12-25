@@ -1,0 +1,62 @@
+// Dym, iskry, płomienie, ślady opon, liście i grudki: src/fx/effects.js i flames.js, z oświetleniem ze sceny silnika.
+#pragma once
+#define DAX_NT 1
+#define DAX_NS 1
+#define DAX_NH 1
+#include "/DriftApex/Engine.ush"
+#include "/DriftApex/Trees.ush"
+#define FXN(p) Texture2DSampleLevel(NoiseT, NoiseTSampler, p, 0)
+float FxCloud(Texture2D NoiseT, SamplerState NoiseTSampler, float2 uv, float t, float r2, float e0, float e1) { const float2 n = FXN(uv * 1.15 + t * .05).rg; return smoothstep(e0, e1, n.r * .72 + n.g * .28 + (1 - r2) * .42 - .10); }
+/** Kłąb: q to róg -1..1, ts = wiek i ziarno. Zwraca barwę, krycie i normalną kłębu w świecie. */
+void FxSmoke(Texture2D NoiseT, SamplerState NoiseTSampler, float2 q, float2 ts, float4 C, float3 W, float3 Sun, float4 Brake, float4 Head, float3 HeadD, float3 R, float3 U, float3 F, out float3 Col, out float A, out float3 N, out float3 Glow)
+{
+	if (ts.y > 1.5)
+	{ // struga z kałuży: q.y wzdłuż lotu; najpierw błona z włókien, potem osobne krople
+		const float sd = ts.y - 2, a = ts.x, r = dot(q, q); const float2 p = float2(q.x, q.y + .12 * sin(q.x * 5 + sd * 40)); const float w1 = FXN(float2(p.x * .150, p.y * .046 - a * .03) + sd * float2(5.1, 9.7)).r, w2 = FXN(float2(p.x * .42, p.y * .13) + sd * float2(3.3, 7.9)).g, dr = FXN(p * .60 + sd * float2(11.3, 2.7)).b;
+		const float h = w1 * lerp(.60, .30, a) + w2 * .34 + dr * lerp(.06, .36, a), e = lerp(.435, .60, saturate(a * 1.15)), k = smoothstep(e, e + .10, h + (1 - r) * .20 - .06); A = k * smoothstep(1., .62, r) * C.a * lerp(.40, 1, smoothstep(.40, .62, dr)); /* cienka błona prawie przezroczysta, widać włókna i krople */
+		const float th = saturate((h - e) * 5), lum = .62 + .55 * smoothstep(.45, .62, dr) + .35 * (1 - th); N = normalize(R * ((w2 - .5) * 3.4 + q.x * .5) + U * ((dr - .5) * 3 + .75) - F * .75); Col = saturate(C.rgb * lum); const float3 h2 = W - Head.xyz; const float l2 = max(length(h2), .01); Glow = C.rgb * A * float3(1, .9, .72) * Head.w * smoothstep(.75, .97, dot(h2 / l2, HeadD)) * 2.4 / (1 + l2 * l2 * .03); return;
+	}
+	const float t = ts.x, an = ts.y * 6.283 + t * (ts.y - .5) * 2.6, r2 = dot(q, q); const float2x2 Rm = float2x2(cos(an), sin(an), -sin(an), cos(an)); const float2 uv = mul(Rm, q) * .21 + float2(ts.y * 7.3, ts.y * 3.1);
+	const float4 n = FXN(uv + t * .05), n2 = FXN(uv * 2.3 - t * .04), n3 = FXN(uv * 5.1 + t * .09); float d = n.r * .62 + n2.g * .38; d = lerp(d, d * .66 + n3.r * .34, .85); const float e0 = lerp(.40, .60, t), e1 = e0 + lerp(.16, .26, t);
+	A = smoothstep(e0, e1, d + (1 - r2) * .42 - .10) * smoothstep(1., .55, r2) * C.a; const float3 v = normalize(float3(q + (float2(n.g, n2.r) - .5) * 1.7, sqrt(1 - min(r2, .98)) * .8 + .12)); N = normalize(R * v.x + U * v.y - F * v.z);
+	// samozacienienie: gęstość kłębu po drodze do słońca
+	const float2 s = normalize(float2(dot(Sun, R), dot(Sun, U)) + 1e-3); float dn = 0; for (int i = 1; i < 3; i++) { const float2 w = q + s * i * .26; dn += FxCloud(NoiseT, NoiseTSampler, uv + mul(Rm, s) * .21 * i * .26, t, dot(w, w), e0, e1); }
+	const float sh = exp(-dn * 1.05), self = lerp(.55, 1.1, smoothstep(-.8, .9, q.y + (d - .5) * 1.2)); Col = saturate(C.rgb * lerp(self * (.80 + .5 * d), .40 + .75 * sh, .5));
+	const float3 b = W - Brake.xyz, h = W - Head.xyz; const float hl = max(length(h), .01); Glow = C.rgb * A * (float3(1, .07, .03) * Brake.w * .42 / (1 + dot(b, b) * 2.4) + float3(1, .9, .72) * Head.w * smoothstep(.75, .97, dot(h / hl, HeadD)) * 2.4 / (1 + hl * hl * .03));
+}
+/** Latarnia w wilgotnym powietrzu: miękka poświata, a w niej cztery długie i cztery krótkie promienie. */
+float FxStar(float2 p)
+{
+	const float r = length(p); if (r > 1) return 0; const float2 a = float2(p.x * .978 - p.y * .208, p.x * .208 + p.y * .978), b = float2(a.x - a.y, a.x + a.y) * .7071, u = abs(a), v = abs(b);
+	const float s1 = exp(-u.y * 95) * pow(saturate(1 - u.x), 3) + exp(-u.x * 95) * pow(saturate(1 - u.y), 3), s2 = exp(-v.y * 120) * pow(saturate(1 - v.x * 1.7), 3) + exp(-v.x * 120) * pow(saturate(1 - v.y * 1.7), 3); return (exp(-r * 6.5) * .42 + exp(-r * 26) * 1.3 + s1 * .62 + s2 * .40) * smoothstep(1, .7, r);
+}
+/** Kształt cząstki: 0 smuga, 1 płatek śniegu, 2 rozbryzg kropli o jezdnię, 3 latarnia. */
+float FxShape(float2 q, float k)
+{
+	if (k > 2.5) return FxStar(float2(q.x, q.y * 2 - 1));
+	if (k < .5) return smoothstep(1., .2, abs(q.x)) * smoothstep(0., .22, q.y) * smoothstep(1., .82, q.y); if (k < 1.5) return smoothstep(1., .25, length(float2(q.x, q.y * 2 - 1)));
+	const float w = abs(abs(q.x) - (.22 + .62 * q.y)); return (smoothstep(.20, .02, w) * .8 + smoothstep(.5, 0., length(float2(q.x, q.y * 2.6)))) * (1 - q.y) * smoothstep(0., .06, q.y);
+}
+float FxStreak(float2 q) { return smoothstep(1., .2, abs(q.x)) * smoothstep(0., .22, q.y) * smoothstep(1., .82, q.y); }
+float FxNn(Texture2D NoiseT, SamplerState NoiseTSampler, float2 p) { return FXN(p).r * .62 + FXN(p * 2.7 + .31).g * .38; }
+/** Płomień: smuga wzdłuż rury (kind < .5) albo kula ognia widziana na wprost. */
+float3 FxFlame(Texture2D NoiseT, SamplerState NoiseTSampler, float2 U, float kind, float seed, float a, float fade)
+{
+	const float sd = seed * 7.3; float d, h;
+	if (kind < .5) { const float y = U.y, n = FxNn(NoiseT, NoiseTSampler, float2(U.x * .10 + sd, y * .22 - a * .55 + sd)), m = FxNn(NoiseT, NoiseTSampler, float2(U.x * .24 - sd, y * .5 - a * .9)), w = lerp(.26, .95, smoothstep(0., .38, y)) * (1 - smoothstep(.35, 1., y + (m - .5) * .7)); d = 1 - abs(U.x + (n - .5) * 1.1 * y) / max(w, .02); h = y; }
+	else { const float2 q = float2(U.x, U.y * 2 - 1); const float r = length(q), g = atan2(q.y, q.x), n = FxNn(NoiseT, NoiseTSampler, float2(cos(g), sin(g)) * .13 + sd + a * .3), m = FxNn(NoiseT, NoiseTSampler, q * .22 + sd - a * .4); d = 1 - r / (.42 + .62 * n) + (m - .5) * .55 * r; h = r * 1.05; }
+	d = smoothstep(0., .75, d); float3 c = lerp(float3(2.2, 3.6, 9.), float3(13., 7.6, 2.4), smoothstep(.06, .34, h)); c = lerp(c, float3(10., 2.6, .35), smoothstep(.42, .95, h + (1 - d) * .35)); return c * .42 * d * d * (1 - smoothstep(.55, 1., a)) * fade;
+}
+/** Ślad opony: krycie z siły poślizgu, rowków bieżnika, ziarna asfaltu i wieku. */
+float FxSkid(Texture2D NoiseT, SamplerState NoiseTSampler, float2 U, float I, float age, float2 Life, float3 W)
+{
+	const float a = I * (1 - smoothstep(Life.x, Life.y, age)), e = smoothstep(1., .82, abs(U.x)), gr = .72 + .28 * smoothstep(.1, .35, abs(frac(U.x * 2.5) - .5)), n = FXN(float2(-W.y, W.x) * .009).b, f = FXN(float2(-W.y, W.x) * .11).g; return a * e * gr * smoothstep(.15, .6, n + I * .75) * lerp(.80, 1., smoothstep(.35, .55, f)) * .82;
+}
+/** To, co bieżnik zabrał z poprzedniej nawierzchni. kind 2: woda z kałuży, 3: pas przetarty na mokrym asfalcie, 4: ziemia i błoto. I: ile tego jeszcze jest; ślad najpierw się rwie, a potem znika. wet: mokra trasa, na której znika prędzej. */
+float3 FxTrail(Texture2D NoiseT, SamplerState NoiseTSampler, float2 U, float I, float age, float kind, float wet, float3 Soil, float3 W, out float A, out float R)
+{
+	const float2 p = float2(-W.y, W.x) * .01; const float n = FXN(p * .9).b, f = FXN(p * 9.).g, g = FXN(p * 31.).r, edge = 1 - smoothstep(.80, 1.02, abs(U.x) + (f - .5) * .34), rib = smoothstep(.06, .20, abs(frac(U.x * 2.5 + .5) - .5)); const float patchy = smoothstep(1 - I - .22, 1 - I + .20, n * .45 + f * .35 + g * .20 + .12);
+	if (kind < 2.5) { const float dry = age / lerp(26, 7, wet), a = edge * lerp(.72, 1, rib) * patchy * (1 - smoothstep(.35, 1, dry + (n - .5) * .5)); A = a * lerp(.62, .55, wet) * smoothstep(0, .25, I); R = lerp(.30, .07, wet); return lerp(float3(.020, .020, .021), float3(.016, .017, .019), wet); }
+	if (kind < 3.5) { A = edge * lerp(.55, 1, rib) * I * smoothstep(4.2, .4, age) * (.35 + .4 * f); R = .46; return float3(.050, .051, .054); }
+	const float bar = smoothstep(.10, .26, abs(frac(U.x * 1.5 + U.y * 1.2) - .5)), a = edge * lerp(.45, 1, rib * bar) * patchy * (1 - smoothstep(60, 140, age)); A = a * .80 * smoothstep(0, .3, I); R = lerp(.93, .55, wet); return Soil * lerp(1.25, .75, wet) * (.75 + .5 * g);
+}

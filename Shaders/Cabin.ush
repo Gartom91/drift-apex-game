@@ -1,0 +1,80 @@
+// Wnętrze widziane z kabiny (Tools/export-cabin.mjs). Rodzaj powierzchni w UV1.x: 0 miękkie tworzywo, 1 twarde, 2 karbon, 3 aluminium, 4 skóra, 5 czerwony lakier, 6 rękaw, 7 rękawica, 9 wskazówka, 10 ciemny plastik, 11 obraz z atlasu, 12 wyświetlacz biegu i prędkości; chropowatość w UV1.y.
+#pragma once
+#define DAX_NT 7
+#define DAX_NS 22
+#define DAX_NH 6
+#define DAX_WET 0.0
+#define DAX_SUN float3(0, 1, 0)
+#define DAX_ZO -0.0475
+#include "/DriftApex/Dax.ush"
+#include "/DriftApex/Detail.ush"
+namespace Dax {
+float3 CabHash(float3 p) { return frac(sin(float3(dot(p, float3(127.1, 311.7, 74.7)), dot(p, float3(269.5, 183.3, 246.1)), dot(p, float3(113.5, 271.9, 124.6)))) * 43758.5453); }
+/** Ziarno skóry: komórki rozdzielone cienkimi bruzdami, 0 w bruździe, 1 na wierzchu. */
+float CabCells(float3 p) { const float3 i = floor(p - .5), f = p - i; float a = 9, b = 9; for (int k = 0; k < 8; k++) { const float3 o = float3(k & 1, (k >> 1) & 1, k >> 2); const float d = length(o + .15 + .7 * CabHash(i + o) - f); if (d < a) { b = a; a = d; } else b = min(b, d); } return smoothstep(0, .35, b - a); }
+/** Show: numer znaku biegu, prędkość, moc podświetlenia. */
+float3 CabinShade(Texture2D NoiseIn, Texture2D Gr, Texture2D Mw, Texture2D At, float3 WP, float3 LPu, float3 Nu, float3 LNu, float2 U, float2 K, float3 Vc, float3 AYu, float3 Cam, float4 Show, float Open, out float3 OutN, out float Rough, out float Metal, out float3 Glow, out float Spec)
+{
+	tNoise = NoiseIn; const float3 L = FromUE(LPu) * .01, LN = FromUE(LNu), P = FromUE(WP - Cam) * .01, an = abs(LN); float3 N = normalize(FromUE(Nu)), c = Vc; const int k = int(round(K.x)); const float px = max(length(fwidth(L)) * .62, .00004); Rough = K.y; Metal = 0; Glow = 0; Spec = .5;
+	const float2 q = an.y > .6 ? L.xz : an.z > an.x ? L.xy : L.zy; const float4 n1 = TX(tNoise, q * 1.7 + L.x), n2 = TX(tNoise, q * 9.3);
+	if (k == 0 || k == 4)
+	{
+		const float2 w = float2(length(L.xy), atan2(L.y, L.x)); const bool bRim = k == 4 && abs(w.x - .166) < .022 && abs(L.z) < .022; const float f = k == 4 ? 640 : 560; const float g1 = smoothstep(.62, .18, px * f), g2 = smoothstep(.62, .18, px * f * 2.6); float h = (CabCells(L * f) - .7) * g1 + (CabCells(L * f * 2.6 + 7.3) - .7) * .35 * g2; c *= (1 + .38 * h) * (.80 + .40 * n1.r);
+		if (bRim)
+		{
+			// wieniec: dziurkowana skóra tam, gdzie leżą dłonie, gładka między łączeniami i czerwony szew krzyżowy od środka
+			const float b = atan2(L.z, w.x - .166), side = abs(cos(w.y)), holes = smoothstep(.80, .82, side), seam = smoothstep(.0011 + px, .0004, abs(side - .81) * .166 / max(.2, abs(sin(w.y)))); const float2 u = float2(w.y * .166, b * .0155) / .0031, i = floor(u + float2(.5 * fmod(abs(floor(u.y)), 2), 0)), fr = u + float2(.5 * fmod(abs(floor(u.y)), 2), 0) - i - .5; const float hole = smoothstep(.23 + px * 400, .15, length(fr)) * holes * smoothstep(.0011, .0004, px);
+			const float in_ = 3.14159 - abs(b), sw = in_ * .0155, s = frac(w.y * .166 / .0056 + (b > 0 ? sw * 55 : sw * -55)) - .5, thr = smoothstep(.0046, .0038, sw) * smoothstep(.17 + px * 150, .10, abs(s)) * smoothstep(.0014, .0005, px); h -= hole * 1.3 + seam * 1.1 + smoothstep(.0010, .0002, abs(sw)) * .8; c *= 1 - .82 * hole - .5 * seam; c = lerp(c, float3(.36, .022, .010), thr); h += thr * 1.8; const float worn = holes * smoothstep(.35, .75, n2.g); Rough = lerp(Rough, .52, worn * .8); if (thr > .5) Rough = .75;
+		}
+		else if (k == 0) { const float dust = smoothstep(.55, 1, LN.y) * smoothstep(.40, .75, n2.g * .6 + n1.b * .4); c = lerp(c, float3(.12, .115, .105), dust * .16); }
+		Rough = saturate(Rough - h * .14); N = bumpN(N, P, h, k == 4 ? .00016 : .00019);
+	}
+	else if (k == 1 || k == 10) { const float4 g = TX(Gr, q * 26); const float nr = smoothstep(.0013, .0004, px); N = nUV(N, P, q, dn(g) * .30 * nr); c *= .86 + .28 * g.b; Rough = saturate(Rough + (g.b - .5) * .16 + (n2.g - .5) * .10); }
+	else if (k == 2)
+	{
+		const float2 r = (an.y > .6 ? L.xz : L.xy) * 460, i = floor(r), f = frac(r) - .5; const float over = step(frac((i.x + i.y) * .25), .49), nr = smoothstep(.0021, .0006, px); c = lerp(.017, lerp(.0095, .030, over) * (.85 + .3 * n1.g), nr); N = nUV(N, P, r, (over > .5 ? float2(f.x * .55, 0) : float2(0, f.y * .55)) * nr * .55); Rough = lerp(.26, .13, nr) + .10 * smoothstep(.5, .8, n2.r); Spec = .6;
+	}
+	else if (k == 3) { const float4 m = TX(Mw, q * 3.1), g = TX(tNoise, float2(q.x * 2.1, q.y * 190)); Metal = 1; c = float3(.50, .51, .53) * (.88 + .2 * g.r); Rough = saturate(.27 + .16 * (g.g - .5) + .22 * m.g); N = bumpN(N, P, g.r * .00003, 1); }
+	else if (k == 5) { const float4 m = TX(Mw, q * 5.); Rough = .30 + .35 * m.g; c *= .9 + .2 * n1.r; }
+	else if (k == 6 || k == 7)
+	{
+		// rękaw: splot skośny, podwójny szew i jaśniejsze załamania; rękawica: zamsz na palcach, dzianina na grzbiecie
+		const bool bSl = k == 6; const float a = atan2(L.z, L.x); const float2 u = bSl ? float2(a * .045, L.y * .285) : q; const float back = saturate((dot(Vc, .333) - .055) * 28); const float d = bSl ? 1350 : lerp(1900, 760, back), nr = smoothstep(.55, .16, px * d); const float2 r = u * d; float h = bSl ? sin((r.x + r.y) * 3.14159) * .5 + sin((r.x - r.y) * 6.28318) * .25 : lerp(TX(Gr, u * 34).b * 2 - 1, abs(sin(r.x * 3.14159)) * 1.4 - abs(frac(r.y + abs(frac(r.x) - .5)) - .5) * 1.6, back); h *= nr; c *= (1 + .30 * h) * (.78 + .44 * n2.g);
+		if (bSl) { const float s = abs(abs(a - 1.9) * .045 - .0032), st = smoothstep(.0007 + px, .0002, s) * step(.38, frac(u.y / .0042)); c = lerp(c, float3(.30, .31, .34), st * .75); h += st * 1.2 - smoothstep(.0009, .0002, abs(a - 1.9) * .045) * 1.4; }
+		else { const float t = Open * (U.y * .75 + U.x * .8), cs = cos(t), sn = sin(t); const float3 A = normalize(FromUE(AYu)); N = N * cs + cross(A, N) * sn + A * dot(A, N) * (1 - cs); }
+		const float3 V = normalize(-P); c += c * .9 * pow(saturate(1 - dot(N, V)), 3); /* meszek na krawędziach */ Rough = .93; Spec = .25; N = bumpN(N, P, h, bSl ? .00012 : .00010);
+	}
+	else if (k == 9) { c = float3(.55, .05, .01); Glow = float3(1., .042, .009) * Show.z * 1.5; Rough = .5; }
+	else if (k == 11) { const float3 t = At.SampleGrad(DAX_S, U, DAX_DX(U), DAX_DY(U)).rgb; c = t * .35 + .004; Glow = t * Show.z; Rough = K.y + .05 * n2.g; }
+	else if (k == 12)
+	{
+		const float2 e = float2(U.x * 256, (1 - U.y) * 96); int g = -1; float cx = 0; float3 tint = float3(.82, .85, .89); const int v = int(Show.y + .5), nd = v > 99 ? 3 : v > 9 ? 2 : 1; if (e.x < 60) { g = int(Show.x + .5); cx = 32; tint = float3(1, .195, .023); } else { const int s = int(floor((244 - e.x) / 38)); if (s >= 0 && s < nd) { g = s == 0 ? v % 10 : s == 1 ? (v / 10) % 10 : v / 100; cx = 244 - 19 - 38 * s; } }
+		float t = 0; if (g >= 0 && abs(e.x - cx) < 24) t = At.SampleLevel(DAX_S, float2(80 + g * 160 + (e.x - cx) / .42, 1240 + (e.y - 50) / .42) / 2048, clamp(log2(max(fwidth(e.x), .01) / .42), 0, 5)).r; const float2 cell = abs(frac(e / 1.6) - .5); t *= 1 - .22 * smoothstep(.36, .5, max(cell.x, cell.y)) * smoothstep(.9, .3, fwidth(e.x)); c = .004; Glow = tint * t * Show.z * 1.5 + float3(.0030, .0036, .0046) * Show.z; Rough = .12;
+	}
+	OutN = ToUE(N); return max(c, .0015);
+}
+/** Szyba od strony kierowcy: krople jak małe soczewki, osad i łuki po piórach. Uv: skąd kropla bierze odwrócony obraz drogi. W0, W1: oś wycieraczki i kierunki jej ruchu. */
+float2 PaneShade(Texture2D NoiseIn, float3 LPu, float3 LNu, float Zo, float3x3 W0, float3x3 W1, float4 Dirt, float4 DirtC, float4 Wip, float4 Air, float3 Sky, float Time, float2 Scr, float Speed, out float3 Mul, out float3 Add, out float Alpha)
+{
+	tNoise = NoiseIn; const float3 p = FromUE(LPu) * .01 - float3(0, 0, Zo), LN = FromUE(LNu); const bool ws = p.z > 0 && LN.z > .2; float2 w = 0; float age = 1e3, rim = 0; Mul = 0; Add = 0; Alpha = 0;
+	if (ws) for (int i = 0; i < 2; i++)
+	{
+		const float3x3 W = i ? W1 : W0; const float3 d = p - W[0]; const float2 s = float2(dot(d, W[1]), dot(d, W[2])); if (!i) w = s; const float r = length(s), x = (atan2(s.y, s.x) - .1) / 1.62, e = x < .5 ? -x : x - 1;
+		if (r > .075 && r < .462) { if (e > 0) rim = max(rim, smoothstep(.07, 0, e)); else { const float t1 = Wip.y / 6.28318 * acos(1 - 2 * x), t2 = Wip.y - t1, t = min(Wip.x, Wip.y); age = min(age, t >= t2 ? Wip.x - t2 : t >= t1 ? Wip.x - t1 : Wip.x + Wip.y - t2); } }
+	}
+	const float2 q = ws ? w : p.zy; const bool bIn = age < 900, bNow = bIn && age <= Wip.x && Wip.x <= Wip.y; const float film = bIn ? Wip.w * (bNow ? .3 : 1) : Dirt.z * (1 + .5 * rim), sm = bIn ? (bNow ? 1 : Dirt.w) : 0; const float R = length(w), A = atan2(w.y, w.x);
+	// osad: rozmazany w łuki po przejeździe pióra, na skraju pola zbiera się wałek
+	const float n1 = TX(tNoise, q * 2.3).r, n2 = TX(tNoise, q * 11.).g, n3 = TX(tNoise, q * 37.).b, arc = TX(tNoise, float2(R * 7.3, A * .12)).r * .6 + TX(tNoise, float2(R * 31., A * .3)).g * .4, cov = smoothstep(.55, .75, film * .75 + lerp((n1 - .5) * .3 + (n2 - .5) * .5 + (n3 - .5) * .45, (arc - .5) * 1.5 + .22, sm)) * smoothstep(0, .08, film) * .8; const float3 dc = Dirt.y > Dirt.x ? float3(.80, .83, .88) * (Sky + .02) : DirtC.rgb * (Sky * 1.6 + .02);
+	Add = dc * cov; Alpha = cov; const float streak = bIn ? smoothstep(.70, 1, TX(tNoise, float2(R * 24., .3)).r) * .13 * min(1, Wip.z + Wip.w * 2) * smoothstep(1.4, .1, age) : 0; Add = lerp(Add, Sky * 1.1, streak * (1 - Alpha)); Alpha = max(Alpha, streak);
+	// krople: rosną w polu wycieraczek od nowa, a przy dużej prędkości pęd powietrza pcha strużki do góry
+	const float den = Wip.z * (bIn ? saturate(age / 1.5) * .8 : .75); float4 D = 0;
+	if (den > .01)
+	{
+		const float aw = max(length(fwidth(q)) * .7, .0001);
+		for (int j = 0; j < 3 && D.w < .02; j++) { const float cell = j == 0 ? .0205 : j == 1 ? .0098 : .0052, dn_ = den * (j == 0 ? .55 : j == 1 ? .85 : .95); const float2 g = q / cell + j * 3.7, id = floor(g); const float h5 = frac(sin(dot(id + 5., float2(12.98, 78.2))) * 43758.5), t = Time * .35 + h5 * 9, s = floor(t); const float4 h = frac(sin(float4(dot(id + s * 1.7, float2(12.98, 78.2)), dot(id + s + 1.3, float2(12.98, 78.2)), dot(id + s + 7.9, float2(12.98, 78.2)), dot(id + s + 3.7, float2(12.98, 78.2)))) * 43758.5); if (h.x > dn_) continue; const float e = frac(t), r = (.11 + .25 * h.w * h.w + .06 * h.w) * smoothstep(0, .08, e) * smoothstep(1, .85, e); if (r * cell < aw * .55) continue; float2 d = (frac(g) - (h.yz * .5 + .25)) / max(r, .001); d.y *= .84; d.x *= 1 + .18 * sin(d.y * 2 + h.y * 6); const float l = length(d); if (l < 1) D = float4(d, l, smoothstep(1, .80, l)); }
+		if (D.w < .02 && ws) { const float wd = .034, up = smoothstep(9, 22, Speed), i = floor(q.x / wd), h = frac(sin(i * 12.98 + 3.7) * 43758.5), wob = (TXL(tNoise, float2(q.y * 1.1 + h * 9, h), 1).r - .5) * .9, fx = (q.x / wd - i - .5 - wob) * wd, sp = .10 + .22 * h, y = up > .5 ? frac(Time * sp * (1 + Speed * .02) + h * 5.3) * .75 : .7 - frac(Time * sp + h * 5.3) * .75, dy = (q.y - y) * (up > .5 ? -1 : 1), m = max(smoothstep(.0040, .0028, length(float2(fx, dy * .7))), smoothstep(.0016, .0008, abs(fx)) * step(0, dy) * smoothstep(.16 * h + .05, 0, dy) * .8) * step(h, den); if (m > .02) D = float4(clamp(fx / .0035, -1, 1), 0, abs(fx) / .0035, m); }
+	}
+	if (D.w > .02) { const float2 d = D.xy; const float up = smoothstep(-.9, .9, d.y); Mul = lerp(1.25, .62, up) * (1 - .45 * smoothstep(.72, 1, D.z)); const float3 hi = Sky * (.10 + 1.0 * smoothstep(.34, .08, length(d - float2(-.3, .38)))); Add = lerp(Add, hi, D.w); Mul *= D.w; Alpha = max(Alpha, D.w * .94); /* odbicie nieba w kropli jest u góry, a droga na dole do góry nogami */ return clamp(Scr + float2(d.x, d.y) * D.z * float2(.075, .12), .003, .997); }
+	return Scr;
+}
+}

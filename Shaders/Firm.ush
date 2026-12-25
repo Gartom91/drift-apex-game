@@ -1,0 +1,14 @@
+// Twarde miejsca na miękkiej drodze. Ta sama tabela i ten sam szum co w Source/DriftCore/Private/Firm.cpp, więc auto ślizga się dokładnie tam, gdzie widać lód.
+#pragma once
+namespace Dax {
+static Texture2D tFm;
+/** e: metry do brzegu, dodatnie w środku; k: krycie 0..1; look: odmiana miejsca 0..1; two: drugi rodzaj (ubity żwir). */
+struct FFirm { float e, k, look, two; };
+FFirm FirmAt(float d, float s, float n1r, float n2g)
+{
+	FFirm f; const float u = min(max(s, 0) / 2, 8190), i = floor(u), w = u - i; const int a = int(i); const float3 A = tFm.Load(int3(a & 511, a >> 9, 0)).rgb, B = tFm.Load(int3((a + 1) & 511, (a + 1) >> 9, 0)).rgb; const float2 q = lerp(A.rg, B.rg, w) * float2(16, 12) - float2(8, 4);
+	const float l = (w < .5 ? A.b : B.b) * 255; f.two = l > 127.5 ? 1 : 0; f.look = saturate((l - 128 * f.two) / 127); f.e = q.y - abs(d - q.x); if (f.e > -1) f.e += (n1r - .5) * 1.1 + (n2g - .5) * .22; f.k = smoothstep(-.05, .09, f.e); return f;
+}
+/** Ślad opony na twardym: ile materiału zostało w tym punkcie. */
+float PrintAt(FRut r, float a, float n, float m) { const float load = saturate(length(r.dir) * 1.02) * .88, on = smoothstep(.60, .70, a); return on * smoothstep(1 - load - .20, 1 - load + .22, n * .62 + m * .38 + .06) * smoothstep(.02, .14, load); }
+}

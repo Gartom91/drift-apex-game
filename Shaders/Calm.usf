@@ -1,0 +1,30 @@
+// Rozmycie ruchu silnika próbkuje obraz w siatce, która nie zmienia się w czasie, i zostawia na krawędziach stałe kropki. Ten krok uśrednia je tam, gdzie rozmycie działa: w tym, co się porusza, i na obrysie rzeczy stojących przed ruchomym tłem.
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/SceneTexturesCommon.ush"
+#include "/Engine/Private/VelocityCommon.ush"
+Texture2D Image;
+int4 Rect;
+float Strength;
+/** Ruch na ekranie w pikselach. Rzeczy nieruchome nie mają go w buforze, więc wynika z ruchu kamery. */
+float2 Move(int2 p)
+{
+	const float2 u = (clamp(p, Rect.xy, Rect.zw - 1) - Rect.xy + .5) / (Rect.zw - Rect.xy), b = ViewportUVToBufferUV(u); const float4 e = SceneTexturesStruct.GBufferVelocityTexture.SampleLevel(SceneTexturesStruct_PointClampSampler, b, 0); float2 v;
+	if (e.x > 0) v = DecodeVelocityFromTexture(e).xy; else { const float2 s = ViewportUVToScreenPos(u); const float4 q = mul(float4(s, SceneTexturesStruct.SceneDepthTexture.SampleLevel(SceneTexturesStruct_PointClampSampler, b, 0).r, 1), View.ClipToPrevClip); v = s - q.xy / q.w; }
+	return v * .5 * (Rect.zw - Rect.xy) * Strength;
+}
+float3 At(int2 p, int x, int y) { return Image.Load(int3(clamp(p + int2(x, y), Rect.xy, Rect.zw - 1), 0)).rgb; }
+float Lum(int2 p, int2 d, int i) { const float3 a = At(p, d.x * i, d.y * i); return sqrt(max(dot(a, float3(.3, .6, .1)), 0)); }
+/** Kropki na krawędzi, która sama się nie rusza: jasność skacze tam na przemian co piksel, czego nie robi żaden zwykły szczegół. */
+float Dots(int2 p, int2 d)
+{
+	const float a = Lum(p, d, -2), b = Lum(p, d, -1), c = Lum(p, d, 0), e = Lum(p, d, 1), f = Lum(p, d, 2), m = min(abs(c - b), abs(c - e)); if ((c - b) * (c - e) <= 0 || m < .004) return 0; // środek musi być szczytem albo dołkiem
+	const float2 q = float2((b - a) * (b - c), (e - f) * (e - c)); return max(q.x, q.y) > m * m * .15 ? 1 : 0; // a co najmniej jeden sąsiad odwrotnie
+}
+void MainPS(float4 Pos : SV_POSITION, out float4 Out : SV_Target0)
+{
+	const int2 p = int2(Pos.xy); const float2 v = Move(p); float m = length(v); m = max(m, max(max(length(Move(p + int2(5, 0)) - v), length(Move(p - int2(5, 0)) - v)), max(length(Move(p + int2(0, 5)) - v), length(Move(p - int2(0, 5)) - v))));
+	const float4 c = Image.Load(int3(p, 0)); const float k = max(smoothstep(1.2, 3.5, m), max(Dots(p, int2(1, 0)), Dots(p, int2(0, 1)))); if (k <= 0) { Out = c; return; }
+	// w poziomie kropki zmieniają się co piksel, w pionie co trzy; jasne punkty liczą się słabiej, żeby lampy nie rosły
+	float4 s = 0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { const float3 a = At(p, x, y); const float w = (x ? 1 : 2) / (1 + max3(a.r, a.g, a.b)); s += float4(a, 1) * w; }
+	Out = float4(lerp(c.rgb, s.rgb / s.a, k), c.a);
+}

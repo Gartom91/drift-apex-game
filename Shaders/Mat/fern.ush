@@ -1,0 +1,43 @@
+// Z materiału „fern" oryginału. Plik tworzy Tools/shaders.mjs.
+#define DAX_WET 0.0
+#define DAX_SUN float3(0, 1, 0)
+#define DAX_ZO -0.0475
+#define DAX_NT 3
+#define DAX_NS 1
+#define DAX_NH 1
+#define DAX_FINE 2500
+#include "/DriftApex/Dax.ush"
+namespace Dax {
+static Texture2D tS; static Texture2D tSn;
+static const float3 uTn = float3(1.1, 0.95, 0.8);
+static float2 vUvM;
+
+float4 ut(Texture2D t,float2 p,float2 dx,float2 dy){ float k=TX(tNoise,p*.021).r*14.,i=floor(k),f=k-i; float2 a=sin(float2(3.,7.)*i)*3.1,b=sin(float2(3.,7.)*(i+1.))*3.1; float w=smoothstep(.3,.7,f); float4 A=((float4)(0.)),B=((float4)(0.)); if(w<1.)A=TXG(t,p+a,dx,dy); if(w>0.)B=TXG(t,p+b,dx,dy); return lerp(A,B,w); }
+float4 utx(Texture2D t,float2 p){ float2 dx, dy; dXY(p, dx, dy); return ut(t, p, dx, dy); }
+float2 nxy(float4 n){ return n.xy*2.-1.; }
+float3 triW(float3 n){ float3 w=pow(abs(n),((float3)(4.))); return w/(w.x+w.y+w.z); }
+float4 tri(Texture2D t,float3 p,float3 w){ return TX(t,p.zy)*w.x+TX(t,p.xz)*w.y+TX(t,p.xy)*w.z; }
+float3 triN(Texture2D t,float3 p,float3 w,out float r){ float4 a=TX(t,p.zy),b=TX(t,p.xz),c=TX(t,p.xy); r=a.b*w.x+b.b*w.y+c.b*w.z; float2 x=nxy(a)*w.x,y=nxy(b)*w.y,z=nxy(c)*w.z; return float3(y.x+z.x,x.y+z.y,x.x+y.y); }
+static float2 qs;
+static float4 sN;
+/** WP, LP: położenie w świecie i w siatce (UE, cm); N, LN: normalna w świecie i w siatce; VC: kolor wierzchołka; IC: kolor instancji. */
+void Shade(Texture2D NoiseIn, Texture2D tSIn, Texture2D tSnIn, float3 WP, float3 LPu, float3 Nu, float3 LNu, float2 UV0, float2 UV1, float2 UV2, float4 VCp, float3 IC, float3 Cam, float3 LVu, float3 AXu, float3 AYu, float2 Pix, float Face, float Rnd, float S0, float Time, float4 Live, out float3 OutColor, out float3 OutNormal, out float OutRough, out float OutMetal, out float OutAlpha, out float OutMask, out float3 OutEmissive, out float OutCoat)
+{
+	tNoise=NoiseIn; tS=tSIn; tSn=tSnIn; uTime=Time; gl_FragCoord=Pix; daxMask=1; vWPos=FromUE(WP)*.01; cameraPosition=FromUE(Cam)*.01; vViewPosition=-vWPos; totalEmissiveRadiance=0;
+	const float3 LP=FromUE(LPu)*.01, N=normalize(FromUE(Nu)), LN=FromUE(LNu), VC=Unpack(VCp), LV=FromUE(LVu), AX=FromUE(AXu), AY=FromUE(AYu); normal=N*Face; vNormal=normal; vUvM=UV0; 
+	
+#ifdef DAX_SOFT
+	if(DAX_SOFT){ diffuseColor.rgb=AV(tS)*uTn*.86*IC; roughnessFactor=.85;  OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normal); OutRough=roughnessFactor; OutMetal=metalnessFactor; OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0; return; }
+#endif
+	diffuseColor=float4(1.0,1.0,1.0,1.0);
+	qs=vUvM; float4 S=TX(tS,qs); float3 sc=sq(S.rgb)*uTn; diffuseColor.a=S.a; sN=TX(tSn,qs); sc*=lerp(1.,sN.a,.6);  diffuseColor.rgb*=sc;
+	diffuseColor.rgb*=IC;
+	daxMask*=step(0.45,diffuseColor.a);
+	roughnessFactor=0.85;
+	roughnessFactor=clamp(sN.b*1.05,.08,1.);
+	metalnessFactor=0.0;
+	normal=nUVw(normal,qs,nxy(sN)*1.20);
+	totalEmissiveRadiance+=float3(0.0, 0.0, 0.0);
+	OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normalize(normal)); OutRough=saturate(roughnessFactor); OutMetal=saturate(metalnessFactor); OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0;
+}
+}

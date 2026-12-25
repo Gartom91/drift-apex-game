@@ -1,0 +1,6 @@
+// Dokładne miejsca przedmiotów na trasie: node Tools/gdzie.mjs <folder gry> <trasa> <początek nazwy> …  → s:d
+import fs from 'node:fs'; import path from 'node:path'; import { headless } from './headless.mjs';
+const [, , GAME, ID, ...W] = process.argv, H = await headless(path.resolve(GAME)), p = new H.TrackPath(H.TRACKS[ID]), b = fs.readFileSync(`Content/Drift/${ID}.hit`), N = {}; let P = null;
+for (let o = 4; o < b.length;) { const l = b.readUInt32LE(o), t = b.readUInt32LE(o + 4), n = b.readUInt32LE(o + 8), k = b.toString('utf8', o + 12, o + 12 + l); o += 12 + l; if (k.startsWith('name/')) { const [, i, ...q] = k.split('/'); N[i] = q.join('/'); } else if (k === 'pieces') P = new Float64Array(b.buffer.slice(b.byteOffset + o, b.byteOffset + o + n * 8)); o += n * { 8: 8, 4: 4, 1: 1, 5: 4 }[t]; }
+for (const w of W) { const L = []; for (let i = 0; i < P.length; i += 45) if (N[P[i]].startsWith(w)) { const x = P[i + 16], z = P[i + 18]; let B = 1e9, s = 0; for (let j = Math.max(0, P[i + 1] * 40 - 60); j < Math.min(p.length, P[i + 1] * 40 + 100); j++) { const d = Math.hypot(p.x[j] - x, p.z[j] - z); if (d < B) { B = d; s = j; } } const f = p.at(s); L.push(`${s}:${((x - f.cx) * f.lx + (z - f.cz) * f.lz).toFixed(1)}`); } console.log(w, L.length, L.join(' ')); }
+process.exit(0);

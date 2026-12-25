@@ -1,0 +1,19 @@
+// Kaktusy i agawy z Tools/cacti.py: woskowa skóra z plamkami i kurzem od dołu, puch kolców jaśniejszy na krawędziach sylwetki.
+#pragma once
+#define DAX_NT 1
+#define DAX_NS 1
+#define DAX_NH 1
+#include "/DriftApex/Engine.ush"
+/** Uv0.x = siła puchu, Uv1.x = rodzaj (0 skóra, 1 kolec, 2 suche), Uv1.y = cień wgłębień; Lp w cm. */
+float3 DaxCactus(Texture2D No, SamplerState NoS, float3 Lp, float3 Cv, float3 Ic, float2 Uv0, float2 Uv1, float3 Nw, float3 Vw, float3 World, out float3 N, out float Rough)
+{
+	const float3 q = Lp * .01; const float n0 = Texture2DSample(No, NoS, q.xy * .37 + q.z * .21).g, n1 = Texture2DSample(No, NoS, float2(q.x + q.y, q.z) * 1.9 + q.xy * .7).g; const float3 n2 = Texture2DSample(No, NoS, float2(q.x - q.y, q.z) * 7.3 + q.yx * 2.1).rgb;
+	const float skin = saturate(1 - abs(Uv1.x)), dry = saturate(Uv1.x - 1), spine = 1 - skin - dry; float3 c = Cv * lerp(1, clamp(Ic, .6, 1.5), .6) * lerp(.78, 1.22, n0) * lerp(1, lerp(.80, 1.20, n1), 1 - spine);
+	// jasne plamki i woskowy nalot na skórze, spękania na korku
+	c = lerp(c, c * 1.45 + .012, skin * smoothstep(.60, .74, n2.r) * .5); c = lerp(c, float3(.235, .270, .225), skin * .16 * smoothstep(.35, .75, n0)); c *= lerp(1, .55 + .9 * n2.g, dry * .8);
+	c *= lerp(1, Uv1.y, .55);
+	const float dust = saturate(1 - Lp.z / 42) * (.35 + .5 * n1) * (1 - .5 * spine); c = lerp(c, float3(.300, .190, .112), dust * .7);
+	// kolce widziane pod kątem zlewają się w jasną obwódkę
+	const float nv = saturate(dot(Nw, Vw)); c = lerp(c, float3(.36, .315, .235), skin * Uv0.x * (.05 + .45 * pow(1 - nv, 2.2)));
+	N = normalize(Nw + (1 - spine) * ((n2 - .5) * .16 + (n1 - .5) * .06)); Rough = lerp(lerp(.52, .74, skin * Uv0.x * .6 + dust), .85, dry); return c;
+}

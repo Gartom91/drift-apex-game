@@ -1,0 +1,26 @@
+// Nocne miasto po horyzont: te same wieże, co w oryginale (src/world/far.js, city), ale z bryłą zamiast pudełka: cokół, uskoki, attyka, nadbudówki i anteny na dachu.
+/** iP: x, y, z, wysokość; iB: połowa szerokości i głębokości, los 0–1, mrugające światło. Oddaje siatki po komórkach 384 m: [nazwa, geometria, środek]. UV: metry wzdłuż ściany i w górę; aB: los, wysokość wieży, połowa długości ściany, rodzaj (0 ściana, 1 dach i osprzęt, 2 światło ostrzegawcze). */
+export function* skyline(THREE, iP, iB, w) {
+  /* centrum: dalekie domy są wyższe niż w oryginale i nie wchodzą w zabudowę stojącą przy trasie */ const near = (w?.buildings || []).filter((b) => b.type !== 'yard'), hits = (x, z, a, c) => near.some((b) => Math.abs(b.x - x) < a + Math.hypot(b.hx, b.hz) && Math.abs(b.z - z) < c + Math.hypot(b.hx, b.hz));
+  const cells = new Map(), hash = (a, b) => { const q = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return q - Math.floor(q); };
+  for (let i = 0; i < iP.length / 4; i++) { const [x, y, z, H0] = iP.subarray(i * 4, i * 4 + 4); if (hits(x, z, iB[i * 4] + 1, iB[i * 4 + 1] + 1)) continue; const H = Math.max(H0, 24 + 76 * hash(x * 0.7, z * 0.3) ** 1.7), k = `${Math.floor(x / 384)}_${Math.floor(z / 384)}`.replaceAll('-', 'm'); (cells.get(k) || cells.set(k, []).get(k)).push([x, y, z, H, ...iB.subarray(i * 4, i * 4 + 4)]); }
+  for (const [name, L] of cells) {
+    const P = [], N = [], U = [], B = [], C = [], I = [], at = [L.reduce((s, q) => s + q[0], 0) / L.length, L[0][1], L.reduce((s, q) => s + q[2], 0) / L.length];
+    const face = (p, n, u, b, c) => { const v = P.length / 3; for (let k = 0; k < 4; k++) { P.push(...p[k]); N.push(...n); U.push(...u[k]); B.push(...b); C.push(...c); } I.push(v, v + 1, v + 2, v, v + 2, v + 3); };
+    /** Pudło: ściany z oknami (kind 0) i dach; y0 liczone od ziemi, żeby piętra się zgadzały. */
+    const box = (T, dx, dz, hx, hz, y0, y1, kind, c) => { const [X, Y, Z, H] = T, x = X + dx, z = Z + dz, t = T[6]; for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const l = nx ? hz : hx, q = (s) => (nx ? [x + nx * hx, z - nx * s * hz] : [x + nz * s * hx, z + nz * hz]), a = q(-1), b = q(1); face([[a[0], Y + y0, a[1]], [b[0], Y + y0, b[1]], [b[0], Y + y1, b[1]], [a[0], Y + y1, a[1]]], [nx, 0, nz], [[-l, y0], [l, y0], [l, y1], [-l, y1]], [t, H, l, kind], c); } face([[x - hx, Y + y1, z + hz], [x + hx, Y + y1, z + hz], [x + hx, Y + y1, z - hz], [x - hx, Y + y1, z - hz]], [0, 1, 0], [[-hx, hz], [hx, hz], [hx, -hz], [-hx, -hz]], [t, H, 1, 1], c); };
+    for (const T of L) {
+      const [X, , Z, H, hx, hz, t, blink] = T, r = (k) => hash(X + k * 3.1, Z - k * 1.7), wall = [[.52, .50, .47], [.40, .42, .46], [.55, .47, .40], [.34, .35, .38], [.60, .59, .56]][(r(1) * 5) | 0], dark = [.16, .165, .18], tall = H > 34, step = tall && r(2) < .55 ? H * (.62 + .2 * r(3)) : H, pod = H > 16 ? 5.2 + 3.1 * ((r(4) * 2) | 0) : 0;
+      if (pod) box(T, 0, 0, hx + 1.2 + r(5), hz + 1.2 + r(6), 0, pod, 0, wall.map((v) => v * .8)); box(T, 0, 0, hx, hz, 0, step, 0, wall); if (step < H) box(T, (r(7) - .5) * hx * .3, (r(8) - .5) * hz * .3, hx * .72, hz * .72, step, H, 0, wall);
+      // attyka, gzymsy i pilastry łamią płaską ścianę
+      const top = step < H ? [hx * .72, hz * .72] : [hx, hz], ox = step < H ? (r(7) - .5) * hx * .3 : 0, oz = step < H ? (r(8) - .5) * hz * .3 : 0; for (const e of [-1, 1]) { box(T, ox + e * (top[0] + .05), oz, .22, top[1] + .27, H - .3, H + .9, 1, dark); box(T, ox, oz + e * (top[1] + .05), top[0] + .27, .22, H - .3, H + .9, 1, dark); }
+      if (t < .4) for (const e of [-1, 1]) for (const f of [-1, 1]) box(T, e * (hx - .55), f * (hz - .55), .85, .85, 0, step + .3, 1, wall.map((v) => v * .75));
+      else if (t < .75) { const n = Math.max(2, Math.round(hx / 3.4)), m = Math.max(2, Math.round(hz / 3.4)); for (let i = 0; i <= n; i++) for (const f of [-1, 1]) box(T, -hx + (2 * hx * i) / n, f * hz, .16, .34, pod, step, 1, dark); for (let i = 0; i <= m; i++) for (const f of [-1, 1]) box(T, f * hx, -hz + (2 * hz * i) / m, .34, .16, pod, step, 1, dark); }
+      else for (let y = 6.2; y < step - 2; y += 6.2) { box(T, 0, 0, hx + .28, hz + .28, y - .16, y + .16, 1, wall.map((v) => v * .7)); }
+      // dach: maszynownia, klimatyzatory, zbiornik, maszt
+      box(T, ox + (r(9) - .5) * top[0], oz + (r(10) - .5) * top[1], 1.6 + 1.8 * r(11), 1.5 + 1.6 * r(12), H, H + 2.2 + 1.6 * r(13), 1, [.30, .30, .31]); for (let k = 0; k < 4; k++) if (r(20 + k) < .7) box(T, ox + (r(24 + k) - .5) * 1.5 * top[0], oz + (r(28 + k) - .5) * 1.5 * top[1], .7 + .5 * r(32 + k), .6 + .4 * r(36 + k), H, H + 1.1 + .5 * r(40 + k), 1, [.42, .43, .44]);
+      if (tall && r(14) < .5) { const a = 5 + 8 * r(15); box(T, ox, oz, .14, .14, H, H + a, 1, dark); box(T, ox, oz, .05, .05, H + a, H + a * 1.5, 1, dark); if (blink) box(T, ox, oz, .3, .3, H + a * 1.5, H + a * 1.5 + .5, 2, [1, 1, 1]); } else if (blink) for (const e of [-1, 1]) box(T, ox + e * top[0], oz + e * top[1], .28, .28, H + .9, H + 1.4, 2, [1, 1, 1]);
+    }
+    const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['aB', B, 4], ['color', C, 3]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), s)); g.setIndex(I); yield [name, g, at];
+  }
+}

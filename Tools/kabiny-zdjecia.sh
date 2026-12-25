@@ -1,0 +1,2 @@
+# Kabina i kierowca z zewnątrz we wszystkich autach, spakowana gra bez okna: kabiny-zdjecia.sh "<auta>"
+cd "$(dirname "$0")/.."; for c in $1; do LIMIT=100 MANY=1 bash Tools/bench-game.sh kab_$c -DriftBench=0 -DriftWarm=6 -DriftAt=300 "-DriftTry=drift.Drive 300;0;0;12;9;0.5;6|drift.Eye a;2.6;1.7;1.5;0;0.2;0.8;40" -DriftEvery=1.1 -DriftTrack=canyon -DriftQuality=REALISTIC -DriftUp=quality -DriftPt -DriftCam=6 -DriftCar=$c 2>&1 | grep "kod"; done

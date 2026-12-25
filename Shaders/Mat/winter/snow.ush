@@ -1,0 +1,41 @@
+// Z materiału „snow" oryginału. Plik tworzy Tools/shaders.mjs.
+#pragma once
+#define DAX_NT 9
+#define DAX_NS 8
+#define DAX_NH 1
+#define DAX_FINE 8000
+#define DAX_WET 0.0
+#define DAX_SUN float3(-0.826126864, 0.4539905, -0.333776919)
+#define DAX_ZO -0.0475
+#include "/DriftApex/Dax.ush"
+#include "/DriftApex/Detail.ush"
+namespace Dax {
+static Texture2D tSp;
+
+static float2 vUvM;
+
+}
+#define COVER_BANK 1
+#include "/DriftApex/CoverSnow.ush"
+namespace Dax {
+
+/** WP, LP: położenie w świecie i w siatce (UE, cm); N, LN: normalna w świecie i w siatce; VC: kolor wierzchołka; IC: kolor instancji. */
+void Shade(Texture2D NoiseIn, Texture2D tSpIn, float3 WP, float3 LPu, float3 Nu, float3 LNu, float2 UV0, float2 UV1, float2 UV2, float4 VCp, float3 IC, float3 Cam, float3 LVu, float3 AXu, float3 AYu, float2 Pix, float Face, float Rnd, float S0, float Time, float4 Live, out float3 OutColor, out float3 OutNormal, out float OutRough, out float OutMetal, out float OutAlpha, out float OutMask, out float3 OutEmissive, out float OutCoat)
+{
+	tNoise=NoiseIn; tSp=tSpIn; uTime=Time; gl_FragCoord=Pix; daxMask=1; vWPos=FromUE(WP)*.01; cameraPosition=FromUE(Cam)*.01; vViewPosition=-vWPos; totalEmissiveRadiance=0;
+	const float3 LP=FromUE(LPu)*.01, N=normalize(FromUE(Nu)), LN=FromUE(LNu), VC=Unpack(VCp), LV=FromUE(LVu), AX=FromUE(AXu), AY=FromUE(AYu); normal=N; vNormal=normal; vUvM=UV0; 
+	
+#ifdef DAX_SOFT
+	if(DAX_SOFT){ diffuseColor.rgb=float3(.75,.765,.79); roughnessFactor=.8; OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normal); OutRough=roughnessFactor; OutMetal=metalnessFactor; OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0; return; }
+#endif
+	diffuseColor=float4(1.0,1.0,1.0,1.0);
+	Cover();
+	OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normalize(normal)); OutRough=saturate(roughnessFactor); OutMetal=saturate(metalnessFactor); OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0;
+}
+/** Przesunięcie powierzchni wzdłuż normalnej w metrach. */
+float Rise(Texture2D NoiseIn, Texture2D tSpIn, float3 WP, float3 Nu, float2 UV0, float2 UV1, float S0, float3 Cam)
+{
+	tNoise=NoiseIn; tSp=tSpIn; vWPos=FromUE(WP)*.01; cameraPosition=FromUE(Cam)*.01; const float3 N=normalize(FromUE(Nu)); normal=N; vNormal=N; vUvM=UV0;
+	return Height();
+}
+}

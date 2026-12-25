@@ -1,0 +1,59 @@
+// Z materiału „groundFar" oryginału. Plik tworzy Tools/shaders.mjs.
+#define DAX_WET 0.45
+#define DAX_SUN float3(0, 1, 0)
+#define DAX_ZO -0.0475
+#define DAX_NT 58
+#define DAX_NS 2
+#define DAX_NH 4
+#include "/DriftApex/Dax.ush"
+#include "/DriftApex/Detail.ush"
+#include "/DriftApex/Far.ush"
+namespace Dax {
+static Texture2D t1; static Texture2D t1n; static Texture2D t2; static Texture2D t2n; static Texture2D tRk; static Texture2D tRkn; static Texture2D tG; static Texture2D tGn;
+static const float3 cA = float3(0.32, 0.41, 0.2);
+static const float3 cB = float3(0.7, 0.62, 0.5);
+static const float3 cR = float3(0.75, 0.72, 0.64);
+static const float uFlat = 0.0;
+static float vE; static float vFo; static float3 vWN;
+
+float4 ut(Texture2D t,float2 p,float2 dx,float2 dy){ float k=TX(tNoise,p*.021).r*14.,i=floor(k),f=k-i; float2 a=sin(float2(3.,7.)*i)*3.1,b=sin(float2(3.,7.)*(i+1.))*3.1; float w=smoothstep(.3,.7,f); float4 A=((float4)(0.)),B=((float4)(0.)); if(w<1.)A=TXG(t,p+a,dx,dy); if(w>0.)B=TXG(t,p+b,dx,dy); return lerp(A,B,w); }
+float4 utx(Texture2D t,float2 p){ float2 dx, dy; dXY(p, dx, dy); return ut(t, p, dx, dy); }
+float2 nxy(float4 n){ return n.xy*2.-1.; }
+float3 triW(float3 n){ float3 w=pow(abs(n),((float3)(4.))); return w/(w.x+w.y+w.z); }
+float4 tri(Texture2D t,float3 p,float3 w){ return TX(t,p.zy)*w.x+TX(t,p.xz)*w.y+TX(t,p.xy)*w.z; }
+float3 triN(Texture2D t,float3 p,float3 w,out float r){ float4 a=TX(t,p.zy),b=TX(t,p.xz),c=TX(t,p.xy); r=a.b*w.x+b.b*w.y+c.b*w.z; float2 x=nxy(a)*w.x,y=nxy(b)*w.y,z=nxy(c)*w.z; return float3(y.x+z.x,x.y+z.y,x.x+y.y); }
+static float3 nr;
+static float gh,grg,gw=0.;
+float4 triRock(Texture2D t,float3 p,float3 n,float s){ float3 w=pow(abs(n),((float3)(4.))); w/=w.x+w.y+w.z; return TX(t,p.zy*s)*w.x+TX(t,p.xz*s)*w.y+TX(t,p.xy*s)*w.z; }
+float4 mixTile(Texture2D t,float2 p,float s){ float4 a=TX(t,p*s),b=TX(t,mul(p,float2x2(.8,-.6,.6,.8))*s*.437+.31); float n=TX(tNoise,p*.013).g; return lerp(a,b,smoothstep(.42,.6,n)*.75); }
+static float rkF=0.;
+/** WP, LP: położenie w świecie i w siatce (UE, cm); N, LN: normalna w świecie i w siatce; VC: kolor wierzchołka; IC: kolor instancji. */
+void Shade(Texture2D NoiseIn, Texture2D t1In, Texture2D t1nIn, Texture2D t2In, Texture2D t2nIn, Texture2D tRkIn, Texture2D tRknIn, Texture2D tGIn, Texture2D tGnIn, float3 WP, float3 LPu, float3 Nu, float3 LNu, float2 UV0, float2 UV1, float2 UV2, float4 VCp, float3 IC, float3 Cam, float3 LVu, float3 AXu, float3 AYu, float2 Pix, float Face, float Rnd, float S0, float Time, float4 Live, out float3 OutColor, out float3 OutNormal, out float OutRough, out float OutMetal, out float OutAlpha, out float OutMask, out float3 OutEmissive, out float OutCoat)
+{
+	tNoise=NoiseIn; t1=t1In; t1n=t1nIn; t2=t2In; t2n=t2nIn; tRk=tRkIn; tRkn=tRknIn; tG=tGIn; tGn=tGnIn; uTime=Time; gl_FragCoord=Pix; daxMask=1; vWPos=FromUE(WP)*.01; cameraPosition=FromUE(Cam)*.01; vViewPosition=-vWPos; totalEmissiveRadiance=0;
+	const float3 LP=FromUE(LPu)*.01, N=normalize(FromUE(Nu)), LN=FromUE(LNu), VC=Unpack(VCp), LV=FromUE(LVu), AX=FromUE(AXu), AY=FromUE(AYu); normal=N; vNormal=normal; vE=UV1.x; vFo=UV1.y; vWN=N; 
+	
+#ifdef DAX_SOFT
+	if(DAX_SOFT){ const float3 wn=normalize(vWN); const float sl=1.-wn.y,rk=smoothstep(.17,.30,sl); float3 c=lerp(AV(t1)*cA,AV(t2)*cB,saturate(1.-vFo*1.25+smoothstep(4.,1.,vE)*.25))*lerp(.95,.68,vFo); c=lerp(c,AV(tRk)*cR*.80,rk); c=lerp(c,float3(0.0873,0.1233,0.0411)*.80,.88*smoothstep(.12,.5,vFo)*smoothstep(56.,120.,vE)*(1.-rk*.6)); c*=1.-.22*uFlat*0.45; diffuseColor.rgb=c*IC; roughnessFactor=.92; OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normal); OutRough=roughnessFactor; OutMetal=metalnessFactor; OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0; return; }
+#endif
+	diffuseColor=float4(1.0,1.0,1.0,1.0);
+	/* granicę z bliskim terenem docina Tools/export-world.mjs */ float2 wp=vWPos.xz; float3 wnn=normalize(vWN); float4 zq=TX(tNoise,wp*1.9),zr=TX(tNoise,wp*.63); float4 RT=rut(wp,wnn,float2((zq.g-.5)*.20+(zr.b-.5)*.10,.35+1.3*zq.r*(.5+zr.g)),0.140,0.060); float4 nz=TX(tNoise,wp*.021),nf=TX(tNoise,wp*.13); float sl=1.-wnn.y;
+      float2 qA=wp/2.00,qB=wp/3.15,qG=wp*.5; float4 A=utx(t1,qA),B=utx(t2,qB); float k=smoothstep(.40,.60,nz.r*.7+nf.g*.35-.02); k=clamp(k+smoothstep(4.,1.,vE)*.35,0.,1.); k=clamp(vFo*1.15-.12+(nf.g-.5)*1.1+(nz.r-.5)*.7,0.,1.); float hk=smoothstep(-.14,.14,(B.a-A.a)*.8+(k-.5)*1.5);
+      float3 c=lerp(sq(A.rgb)*cA,sq(B.rgb)*cB,hk); gh=lerp(A.a,B.a,hk); float3 W=triW(wnn),pr=vWPos/2.8; float4 R=tri(tRk,pr,W),R2=tri(tRk,vWPos/11.+.3,W);
+      float rk=smoothstep(.17,.3,sl+(nf.r-.5)*.2+(R.a-.5)*.14); { float dry=TX(tNoise,wp*.0083+.4).g*.65+nf.b*.35; c*=lerp(float3(.84,1.,.84),float3(1.28,1.08,.74),smoothstep(.35,.62,dry)); float so=smoothstep(.60,.72,nf.r*.6+nz.b*.5+sl*.35); float4 E=utx(tG,wp*.31+.2); c=lerp(c,sq(E.rgb)*float3(.62,.5,.38),so*.75); gh=lerp(gh,E.a,so*.75); c*=lerp(1.,.72,vFo); } float r2l=dot(sq(R2.rgb),((float3)(.33))); float3 rc=sq(R.rgb)*clamp(.35+r2l*4.2,.45,1.7)*lerp(((float3)(1.)),float3(1.12,1.,.82),nz.g)*cR; rc*=.72+.5*smoothstep(.2,.8,TX(tNoise,float2(dot(wp,float2(.7,.7))*.06,vWPos.y*.11)).g); c=lerp(c,rc,rk); gh=lerp(gh,R.a*1.7+R2.a*2.,rk);
+      float gv=smoothstep(1.5,.2,vE+(nf.r-.5)*1.8)*(1.-rk); float4 G=utx(tG,qG); gv*=lerp(1.,smoothstep(.2,.7,G.a+gv),.6); c=lerp(c,sq(G.rgb),gv*.9); gh=lerp(gh,G.a,gv);
+      grg=.95; float rr; float4 nA=utx(t1n,qA),nB=utx(t2n,qB),nG=utx(tGn,qG); float4 nn=lerp(lerp(nA,nB,hk),nG,gv); float3 n3=triN(tRkn,pr,W,rr); float2 n2=nxy(nn)*1.4; nr=lerp(float3(n2.x,0.,n2.y),n3*2.1,rk); grg=clamp(lerp(nn.b,rr,rk)*.45+.55,0.,1.); c*=lerp(1.,lerp(nn.a,1.,rk),.7);
+      { float mk=smoothstep(3.4,.2,vE+(nf.r-.5)*3.)*(1.-rk); float3 md=lerp(float3(.055,.035,.021),float3(.145,.098,.06),nf.g)*(.6+.8*gh); c=lerp(c,md,mk*.8); grg=lerp(grg,.62,mk*.7); }
+      
+      c*=.74+.52*nz.b; if(RT.w>0.){ float dn=smoothstep(.15,.9,RT.x),bm=RT.y,l=dot(wp,rutD)*44.,tl=dn*smoothstep(1.7,.5,fwidth(l)),tp=smoothstep(-.25,.25,sin(l));
+      c=lerp(c,float3(.030,.0185,.0105)*(.75+.5*zq.g),dn*.92); c=lerp(c,float3(.062,.039,.023)*(.6+.9*zq.b),bm*.9); c*=1.-.55*RT.z; c*=1.-.25*RT.x; gh+=bm*zq.b*1.6; grg=lerp(grg,.5,dn*(.35+.65*zr.g)); grg=lerp(grg,.8,bm); gh-=tl*tp*.45; c*=1.-.14*tl*tp; }
+      float3 pkN=wnn; float pkF=0.; float w=uWet*uFlat*smoothstep(.45,.62,nz.g*.7+nf.b*.3); c*=1.-.45*w; gh*=1.-.93*w; grg=lerp(grg,.12,w); gw=w; nr*=1.-.9*w; diffuseColor.rgb=c; rkF=rk; { float cn=TX(tNoise,vWPos.xz*.0031).r,c2=TX(tNoise,vWPos.xz*.017).g,st=TX(tNoise,float2(dot(vWPos.xz,((float2)(.7)))*.0019,vWPos.y*.021)).b; float3 mc=lerp(lerp(sq(TXL(t1,((float2)(.5)),12.).rgb)*cA,sq(TXL(t2,((float2)(.5)),12.).rgb)*cB,k)*(.55+.9*c2),sq(TXL(tRk,((float2)(.5)),12.).rgb)*cR*(.35+1.3*st)*(.7+.6*c2),rk); diffuseColor.rgb=lerp(diffuseColor.rgb,mc,smoothstep(80.,220.,distance(vWPos,cameraPosition)));   float4 cf=TX(tNoise,vWPos.xz*.041); diffuseColor.rgb=lerp(diffuseColor.rgb,float3(0.0873,0.1233,0.0411)*(.35+.9*cf.g)*(.7+.6*cn),.88*smoothstep(.12,.5,vFo+(cf.r-.5)*.3)*smoothstep(56.,120.,vE)*(1.-rk*.6));  }
+	pkF=smoothstep(70.,150.,vE)*lerp(.55,1.,rk); { float pr0=grg; pkN=Peaks(tRk,tRkn,vWPos,wnn,pkF,cR,1e5,diffuseColor.rgb,pr0); grg=pr0; } diffuseColor.rgb*=IC;
+	roughnessFactor=1.0;
+	roughnessFactor=grg;
+	metalnessFactor=0.0;
+	normal=nW(normal,nr*(1.-.7*RT.x)+rutN); normal=bumpW(normal,gh*.3,.075); { normal=normalize(lerp(normal,pkN,pkF)); if(pkF<1.){ float2 q=vWPos.xz; float bh=TX(tNoise,q*.0107).r*15.+TX(tNoise,q*.043).g*4.5; normal=bumpW(normal,bh*smoothstep(66.,130.,vE)*(1.-pkF)*.35,1.); } }
+	totalEmissiveRadiance+=float3(0.0, 0.0, 0.0);
+	OutColor=max(diffuseColor.rgb,0); OutNormal=ToUE(normalize(normal)); OutRough=saturate(roughnessFactor); OutMetal=saturate(metalnessFactor); OutAlpha=saturate(diffuseColor.a); OutMask=daxMask; OutEmissive=totalEmissiveRadiance; OutCoat=0;
+}
+}

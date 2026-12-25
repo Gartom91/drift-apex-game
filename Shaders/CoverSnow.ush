@@ -1,0 +1,58 @@
+// Śnieg: ubita droga z wyślizganymi śladami i lodem, nawiane brzegi, świeże pole, pryzmy odgarnięte pługiem.
+#pragma once
+#include "/DriftApex/Cover.ush"
+namespace Dax {
+/** Iskrzenie: pojedyncze płaskie kryształki odchylone w różne strony, tylko z bliska. */
+void Glint(float2 p, float px, inout float2 n, inout float ro) { const float k = smoothstep(.0045, .0012, px); if (k <= 0) return; const float2 c = floor(p * 260); const float r = frac(sin(dot(c, float2(12.98, 78.2))) * 43758.5); if (r > .965) { const float a = r * 9137.; n += float2(cos(a), sin(a)) * .55 * k; ro = lerp(ro, .20, k); } }
+/** Rozproszenie w głębi śniegu: zagłębienia są niebieskawe, a nie szare. */
+float3 Deep(float3 c, float k) { return c * lerp(float3(1, 1, 1), float3(.56, .67, .84), saturate(k)); }
+#if COVER_ROAD
+}
+#include "/DriftApex/Firm.ush"
+namespace Dax {
+struct FSnow { float h, tr, clump, drift, edge, bare, print; FRut r; FFirm f; };
+FSnow SnowAt(float2 p, float d, float s, float hw)
+{
+	FSnow m; const float4 n0 = Nz(p, .045), n1 = Nz(p, .31), n2 = Nz(p, 1.7); const float wv = (TXL(tNoise, float2(s * .0057, .13), 0).r - .5) * 1.7, j = (n1.b - .5) * .26 + (n2.r - .5) * .12, L1 = abs(abs(abs(d + wv) - hw * .46) - .78) + j, L2 = abs(abs(d - wv * .7 + .4) - .74) + j;
+	m.edge = hw - abs(d) + (n0.r - .5) * .8 + (n1.g - .5) * .6; m.drift = smoothstep(.9, -.9, m.edge); m.tr = max(smoothstep(.36, .16, L1), smoothstep(.30, .14, L2) * .85) * smoothstep(.12, .42, TXL(tNoise, float2(s * .011, .4), 0).g * .7 + n1.r * .3) * (1 - m.drift);
+	m.clump = smoothstep(.30, .85, UtL(tSp, p / 1.6, LodT(4096, 1.6)).a); const float loose = (1 - m.tr) * (1 - m.drift) * smoothstep(.36, .62, n0.b * .5 + n1.g * .5 + .22 * smoothstep(.75, .40, abs(L1 - .52)));
+	m.bare = m.tr * smoothstep(.50, .60, n0.g * .55 + n1.g * .45) * smoothstep(.62, .42, m.clump);
+	float h = (n0.r - .5) * .03 - .026 * m.tr + loose * (.006 + .034 * m.clump) + m.drift * (.075 + .10 * (n1.r - .5) + .018 * (m.clump - .5)) + (n1.b - .5) * .012 - .010 * m.bare;
+	const float cl = lerp(smoothstep(.30, .85, UtL(tSp, p / 1.6, LodT(4096, 1.6) + 6).a), m.clump, .10); m.f = FirmAt(d, s, n1.r, n2.g); m.r = RutAt(p, (n1.g - .5) * .20 + (n2.r - .5) * .06 + (cl - .5) * .17, cl); m.print = m.f.k > 0 ? PrintAt(m.r, m.r.a + (n2.r - .5) * .10 + (cl - .5) * .08, n2.b, cl) * m.f.k : 0;
+	// lód leży niżej niż ubity śnieg, a śnieg dochodzi do niego cienkim, wystrzępionym klinem
+	h = lerp(h, -.036 + (n1.b - .5) * .006 + .009 * m.print * (.3 + .7 * m.r.tread), m.f.k); h -= .016 * smoothstep(-.9, 0, m.f.e) * (1 - m.f.k); m.r.bot *= 1 - m.f.k; m.r.berm *= 1 - m.f.k; m.bare *= 1 - m.f.k; h = lerp(h, -.056 + (n1.b - .5) * .008 + m.r.tread * .010, m.r.bot) + m.r.berm * .046 * (1 - .6 * m.r.bot); m.h = h; return m;
+}
+float Height() { uFoot = max(length(cameraPosition - vWPos), 1.) * .0017; return SnowAt(vWPos.xz, vR.x, vR.y, vR.z).h; }
+void Cover()
+{
+	const float2 wp = vWPos.xz, dx = DAX_PX.xz, dy = DAX_PY.xz; const float px = Foot(); uFoot = max(px, .0006); const float2 lat = Slope(wp, vR.x), lon = Slope(wp, vR.y); const float e = clamp(px * 1.2, .006, .08);
+	const FSnow m = SnowAt(wp, vR.x, vR.y, vR.z); FSnow mx = m, mz = m; if (!DAX_ONE) { mx = SnowAt(wp + float2(e, 0), vR.x + lat.x * e, vR.y + lon.x * e, vR.z); mz = SnowAt(wp + float2(0, e), vR.x + lat.y * e, vR.y + lon.y * e, vR.z); } const float2 g = float2(mx.h - m.h, mz.h - m.h) / e, wq = OnWall(wp, m.r.a, mx.r.a, mz.r.a, m.h);
+	const float4 n0 = TX(tNoise, wp * .045), n1 = TX(tNoise, wp * .31), n2 = TX(tNoise, wp * 1.9); const float4 S = Ut(tSn, wq / 2, dx / 2, dy / 2), Sn = Ut(tSnn, wq / 2, dx / 2, dy / 2), Cn = Ut(tSpn, wq / 1.6, dx / 1.6, dy / 1.6); const float sl = dot(sq(S.rgb), .3333);
+	const float fresh = saturate(m.drift + .8 * m.clump * (1 - m.tr) * (1 - m.r.bot) + saturate(m.r.berm)); float3 packed = lerp(float3(.58, .605, .645), float3(.74, .762, .795), smoothstep(.30, .70, n1.b * .5 + n2.g * .5)) * lerp(.86, 1.08, saturate(sl * 1.7)); packed = lerp(packed, packed * float3(.86, .79, .70), smoothstep(.40, .68, n1.g * .5 + n0.b * .5) * .55); packed *= lerp(1, .84, m.tr);
+	float3 c = lerp(packed, float3(.86, .876, .905) * (.94 + .10 * n2.r), fresh); float ro = lerp(.62, .84, fresh); ro = lerp(ro, .40 + .2 * n2.b, m.tr * (1 - fresh)); float2 n = lerp(dn(Sn) * .9, dn(Cn) * .75, saturate(m.clump * (1 - m.tr) * (1 - m.drift)) * .8);
+	{ // przetarcia do asfaltu, miejscami pod szklistym lodem
+		const float4 I = Ut(tIc, wp / 2, dx / 2, dy / 2), In = Ut(tIcn, wp / 2, dx / 2, dy / 2); const float k = smoothstep(.25, .60, m.bare + (I.a - .5) * .3) * (1 - m.r.berm), ice = smoothstep(.50, .62, n0.r * .5 + n1.r * .5); float3 a = sq(I.rgb) * float3(.44, .47, .52); a = lerp(a, a * .7 + float3(.05, .066, .080), ice); c = lerp(c, a, k * .92); ro = lerp(ro, lerp(.62, .10 + .12 * n2.r, ice), k); n = lerp(n, dn(In) * lerp(.9, .12, ice), k); }
+	if (m.f.k > 0)
+	{ // lód: ciemna, szklista tafla z mlecznymi żyłami; nawiany śnieg przykrywa część płata, więc łatwo go przeoczyć
+		const float4 I = Ut(tIc, wp / 2.7, dx / 2.7, dy / 2.7), In = Ut(tIcn, wp / 2.7, dx / 2.7, dy / 2.7); const float2 wv = float2(wp.x * .83 + wp.y * .55, (wp.y * .83 - wp.x * .55) * .22); const float4 st = TXL(tNoise, wv * .42, LodT(512 * .42, 1)), s2 = TXL(tNoise, wv * 2.6, LodT(512 * 2.6, 1));
+		float3 a = sq(I.rgb) * float3(.34, .42, .50) + float3(.010, .016, .022); a = lerp(a, float3(.30, .37, .44), smoothstep(.54, .74, n1.g * .55 + n0.b * .45) * .45); float ri = .055 + .10 * n2.r * n2.r + .10 * smoothstep(.5, .9, I.a);
+		const float dust = saturate(smoothstep(.66 - .16 * m.f.look, .86 - .12 * m.f.look, st.r * .62 + s2.g * .38) * .75 + smoothstep(.55, .0, m.f.e + (s2.r - .5) * .7) * .8); a = lerp(a, float3(.78, .81, .86) * (.9 + .2 * n2.g), dust); ri = lerp(ri, .74, dust);
+		// koło starło nawiany śnieg, a zostawiło to, co wyniosło w bieżniku: rowki są pełne, klocki ledwie bielą taflę
+		const float tz = m.r.tread * smoothstep(.012, .006, uFoot), pr = m.print * lerp(.62, lerp(.38, 1, tz), smoothstep(.012, .006, uFoot)); a = lerp(a, float3(.80, .825, .87) * (.88 + .2 * n2.b), pr); ri = lerp(ri, .80, pr);
+		c = lerp(c, a, m.f.k); ro = lerp(ro, ri, m.f.k); n = lerp(n, lerp(dn(In) * .10, dn(Cn) * .5, saturate(dust + pr)), m.f.k);
+	}
+	c = lerp(c, float3(.66, .695, .755) * (.92 + .16 * n2.g), m.r.bot * .85); ro = lerp(ro, .46, m.r.bot * .8); n *= 1 - .6 * m.r.bot; c = Deep(c, (1 - m.clump) * (.55 * saturate(m.r.berm) + .28 * (1 - m.tr) * (1 - m.drift)) + .30 * m.r.bot * (1 - m.r.tread));
+	c = Deep(c, .75 * RutShade(wp, m.h, .056, .046, 0, .5) * step(.004, m.r.a)); if (m.f.k < .5) Glint(wp, px, n, ro); normal = normalize(normal + float3(-g.x, 0, -g.y)); normal = nW(normal, float3(n.x, 0, n.y)); diffuseColor.rgb = c; roughnessFactor = clamp(ro, .06, 1); metalnessFactor = 0;
+}
+#elif COVER_BANK
+/** Pryzma: bryły i zaspy na stoku, brudny dół. Rzut z trzech stron, bo ścianka jest prawie pionowa. */
+float BankAt(float3 p, float3 n, out float cl) { float3 w = n * n; w *= w; w /= w.x + w.y + w.z; const float l = LodT(4096, 1.6) + 2., l2 = LodT(4096, 4.3) + 4.; cl = 0; float b = 0; if (w.x > .02) { cl += TXL(tSp, p.zy / 1.6, l).a * w.x; b += TXL(tSp, p.zy / 4.3 + .4, l2).a * w.x; } if (w.y > .02) { cl += TXL(tSp, p.xz / 1.6, l).a * w.y; b += TXL(tSp, p.xz / 4.3 + .4, l2).a * w.y; } if (w.z > .02) { cl += TXL(tSp, p.xy / 1.6, l).a * w.z; b += TXL(tSp, p.xy / 4.3 + .4, l2).a * w.z; } cl = smoothstep(.25, .85, cl); return (cl - .5) * .034 + (smoothstep(.2, .8, b) - .5) * .085 + (TXL(tNoise, p.xz * .55 + p.y * .4, 0).g - .5) * .09; }
+float Height() { uFoot = max(length(cameraPosition - vWPos), 1.) * .0017; float k; return BankAt(vWPos, normal, k); }
+void Cover()
+{
+	const float px = max(Foot(), max(abs(DAX_PX.y), abs(DAX_PY.y))); uFoot = max(px, .0006); const float e = clamp(px * 1.2, .006, .08); float cl, k; const float h = BankAt(vWPos, normal, cl); float3 g = 0; if (!DAX_ONE) g = float3(BankAt(vWPos + float3(e, 0, 0), normal, k) - h, BankAt(vWPos + float3(0, e, 0), normal, k) - h, BankAt(vWPos + float3(0, 0, e), normal, k) - h) / e;
+	const float3 up = normal; const float4 s1 = TX(tNoise, vWPos.xz * .6 + vWPos.y * .4), s2 = TX(tNoise, vWPos.xz * 2.9 + vWPos.y * 1.7); float3 c = float3(.86, .876, .905) * (.92 + .12 * s1.r); const float dirt = smoothstep(.75, -.15, vUvM.y + (s1.g - .5) * 1.1 + (cl - .5) * .5); c = lerp(c, c * float3(.60, .555, .50) * (.75 + .5 * s2.g), dirt * .62); c = lerp(c, float3(.16, .14, .12), smoothstep(.70, .78, s2.b * .6 + s1.b * .4) * dirt * .6); c = Deep(c, (1 - cl) * .55);
+	float2 gl = 0; float ro = lerp(.84, .70, dirt); Glint(vWPos.xz + vWPos.y * .7, px, gl, ro); normal = normalize(up - (g - dot(g, up) * up)); normal = normalize(normal + float3(gl.x, 0, gl.y)); diffuseColor.rgb = c; roughnessFactor = ro; metalnessFactor = 0;
+}
+#endif
+}

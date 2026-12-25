@@ -1,0 +1,10 @@
+// Śledzenie ścieżek zapisuje odległość kropel i osadu na szybie, ale nie to, że szyba jedzie razem z kamerą. Rozmycie ruchu i DLSS brały je wtedy za coś, co mija kamerę o pół metra, i rozciągały cały świat za szybą.
+#include "/Engine/Private/Common.ush"
+Texture2D<float> DepthT;
+Texture2D<ENCODED_VELOCITY_TYPE> MoveT;
+float Near;
+void MainPS(float4 At : SV_POSITION, out ENCODED_VELOCITY_TYPE Move : SV_Target0)
+{
+	const int3 p = int3(At.xy, 0); if (ConvertFromDeviceZ(DepthT.Load(p)) > Near || MoveT.Load(p).x > 0) discard;
+	Move = EncodeVelocityToTexture(float3(0, 0, 0));
+}

@@ -1,0 +1,41 @@
+// Końcowa obróbka obrazu przepisana z src/render/pipeline.js (comp): wyostrzenie, poświata, krzywa AgX, barwy motywu, winieta, ziarno.
+// Zastępuje krzywą silnika, dzięki temu kolory każdej trasy i garażu są takie jak w oryginale.
+#pragma once
+namespace DaxFinal {
+float Ign(float2 p) { return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))); }
+/** AgX: jasne, nasycone światła łagodnie bieleją zamiast się przepalać, jak na filmie. */
+float3 AgX(float3 c)
+{
+	c = float3(dot(c, float3(.842479062, .0784336, .0792237451)), dot(c, float3(.0423282423, .878468636, .0791661275)), dot(c, float3(.0423756549, .0784336, .879142974)));
+	c = saturate((log2(max(c, 1e-10)) + 12.47393) / 16.5); const float3 q = c * c, k = q * q; c = 15.5 * k * q - 40.14 * k * c + 31.96 * k - 6.868 * q * c + .4298 * q + .1191 * c - .00232; c = pow(max(c, 0), 1.5); const float l = dot(c, float3(.2126, .7152, .0722)); c = l + (c - l) * 1.42;
+	c = float3(dot(c, float3(1.19687901, -.0980208811, -.0990297441)), dot(c, float3(-.0528968518, 1.15190313, -.0989611768)), dot(c, float3(-.0529716355, -.0980434501, 1.15107367))); return pow(saturate(c), 2.2);
+}
+/** Mgła odległości: p to miejsce względem kamery (cm), Mist: gęstość na metr i początek w metrach, C i G: barwa i poświata od strony słońca. Niebo jest dalej niż 15 km. */
+float3 Haze(float3 c, float3 p, float3 Mist, float3 C, float3 G, float3 Sun) { const float d = length(p) * .01; if (d > 14000 || d < Mist.y) return c; const float a = saturate(dot(p / (d * 100), Sun)), a2 = a * a; return lerp(c, C + G * a2 * a2 * a2, 1 - exp(-Mist.x * (d - Mist.y))); }
+float3 H3(float2 p) { return frac(sin(float3(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)), dot(p, float2(419.2, 371.9)))) * 43758.5453); }
+/** Krople deszczu na obiektywie: zwraca przesunięcie obrazu w ułamkach kadru, a w o.z przyciemnienie brzegu kropli. Lens.x: ile kropel 0–1, Lens.w: pęd powietrza 0–1, który spycha je od środka kadru. Kropla pojawia się, chwilę stoi, spływa i znika; na środku kadru jest ich mało, żeby nie zasłaniały drogi. */
+float3 Drops(float2 uv, float asp, float time, float4 Lens)
+{
+	float3 o = 0; const float2 c = (uv - .5) * float2(asp, 1);
+	for (int L = 0; L < 2; L++)
+	{
+		const float n = L ? 12 : 6.5; const float2 p = c * n + 40 + L * 17.31, id = floor(p); const float3 a = H3(id + L * 31.7); const float T = time / lerp(3.5, 8.5, a.x) + a.y, k = floor(T), f = T - k; const float3 h = H3(id + k * 7.13 + L * 53.9); const float2 m = (id + .5 - 40 - L * 17.31) / n;
+		if (h.z > (L ? .17 : .19) * lerp(.10, 1, smoothstep(.12, .50, length(m * float2(.8, 1)))) * Lens.x) continue;
+		const float2 dir = normalize(lerp(float2(.06, 1), m * 2.4, Lens.w * .85) + 1e-3); float2 q = frac(p) - .5 - (h.xy - .5) * .30 - dir * (.20 * smoothstep(.40, 1, f) - .10); const float an = atan2(q.y, q.x), r = lerp(.07, .20, frac(h.z * 91.7)) * (1 + .11 * sin(an * 2 + h.x * 6.3) + .06 * sin(an * 3 + h.y * 6.3)) * smoothstep(0, .025, f) * (1 - .45 * smoothstep(.55, 1, f)), d = length(q) / max(r, 1e-3);
+		if (d < 1) { const float w = smoothstep(1, .45, d) * (1 - smoothstep(.80, 1, f)); o = lerp(o, float3(-q / n / float2(asp, 1) * (1.2 + 4.5 * d * d), smoothstep(.55, .95, d)), w); }
+	}
+	return o;
+}
+/** Ślady i kurz na szkle: miękkie plamki, które widać tylko pod mocne światło. */
+float Dust(float2 uv, float asp)
+{
+	float s = 0; const float2 c = (uv - .5) * float2(asp, 1); for (int L = 0; L < 3; L++) { const float2 p = c * (2.6 + 2.9 * L) + 20 + L * 9.7, id = floor(p); const float3 h = H3(id + L * 13.1); const float d = length(frac(p) - .5 - (h.xy - .5) * .4) / lerp(.10, .30, h.z); s += (1 - smoothstep(.72, 1, d)) * (.45 + .55 * smoothstep(.3, .95, d)) * step(.45, h.x) * h.y; } return s;
+}
+/** Grade: ekspozycja, nasycenie, kontrast, winieta. Look: wyostrzenie. */
+float3 Shade(float3 c, float3 n4, float3 bloom, float2 uv, float2 pixel, float time, float4 Grade, float4 Look, float3 Lift, float3 Gain)
+{
+	if (Look.y > 0) { const float3 r = c * Look.y; return lerp(12.92 * r, 1.055 * pow(max(r, 1e-6), 1 / 2.4) - .055, step(.0031308, r)); } // pomiar: surowa jasność sceny
+	c = max(c + clamp((c - n4 * .25) * Look.x, -c * .35, c * .35), 0); c = AgX((c + bloom) * Grade.x * 1.35); const float g = dot(c, float3(.2126, .7152, .0722)); c = lerp(g.xxx, c, Grade.y); c = max(c * Gain + Lift * (1 - c), 0);
+	c *= 1 - Grade.w * smoothstep(.28, .85, length((uv - .5) * float2(1.1, 1))); c = lerp(12.92 * c, 1.055 * pow(max(c, 0), 1 / 2.4) - .055, step(.0031308, c)); c = saturate(lerp(c, c * c * (3 - 2 * c), (Grade.z - 1) * 3)); return c + (Ign(pixel + frac(time) * 61) - .5) * .010;
+}
+}

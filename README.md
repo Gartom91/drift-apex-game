@@ -97,7 +97,7 @@ English, Polski, Deutsch, Français, Español, Italiano, Português (Brasil), У
 
 Commands are described in [docs/praca.md](docs/praca.md); the move from the previous engine, measurements and known gaps are in [docs/port-ue5.md](docs/port-ue5.md) (both in Polish).
 
-The repository holds the code, the shaders and the scripts that generate tracks, cars and textures. The finished engine files (about 8 GB) are not included: the scripts create them. You need Unreal Engine 5.8, Visual Studio 2022, Node 22 and Blender 5.3, plus NVIDIA's plugin, downloaded separately into `Plugins`, for DLSS.
+The repository holds the code, the shaders and the scripts that generate tracks, cars and textures. The finished engine files (about 8 GB) are not included: the scripts create them. You need Unreal Engine 5.8, Visual Studio 2022 or 2026 with the MSVC 14.44 toolset, Node 22 and Blender 5.3, plus NVIDIA's plugin, downloaded separately into `Plugins`, for DLSS.
 
 The scripts read track shapes and some textures from the data of an earlier prototype, which is not part of this repository. Without it you can read and change the code, but you cannot rebuild every asset from scratch.
 

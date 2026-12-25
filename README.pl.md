@@ -97,7 +97,7 @@ English, Polski, Deutsch, Français, Español, Italiano, Português (Brasil), У
 
 Opis poleceń jest w [docs/praca.md](docs/praca.md), a przebieg przenosin z poprzedniego silnika, pomiary i znane braki w [docs/port-ue5.md](docs/port-ue5.md).
 
-W repozytorium są kod, shadery i skrypty, które tworzą trasy, auta i tekstury. Gotowych plików silnika (ok. 8 GB) tu nie ma: powstają ze skryptów. Potrzebne są Unreal Engine 5.8, Visual Studio 2022, Node 22 i Blender 5.3, a do DLSS wtyczka NVIDIA pobrana osobno do folderu `Plugins`.
+W repozytorium są kod, shadery i skrypty, które tworzą trasy, auta i tekstury. Gotowych plików silnika (ok. 8 GB) tu nie ma: powstają ze skryptów. Potrzebne są Unreal Engine 5.8, Visual Studio 2022 lub 2026 z narzędziami MSVC 14.44, Node 22 i Blender 5.3, a do DLSS wtyczka NVIDIA pobrana osobno do folderu `Plugins`.
 
 Kształt tras i część tekstur skrypty czytają z danych wcześniejszego prototypu gry, którego nie ma w tym repozytorium. Bez nich da się czytać i zmieniać kod, ale nie da się odtworzyć wszystkich zasobów od zera.
 

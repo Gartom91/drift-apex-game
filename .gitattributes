@@ -1,0 +1,8 @@
+* text=auto
+*.sh text eol=lf
+*.cmd text eol=crlf
+*.bin binary
+*.odc binary
+*.jpg binary
+*.png binary
+*.bmp binary

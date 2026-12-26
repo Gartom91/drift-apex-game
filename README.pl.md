@@ -16,12 +16,12 @@ Darmowa gra o drifcie na Windows, zbudowana na Unreal Engine 5.8. Własna fizyka
 
 ## Pobieranie
 
-**[DRIFT // APEX 0.5 beta](https://github.com/Gartom91/drift-apex-game/releases/latest)**, za darmo, na 64-bitowy Windows 10 i 11.
+**[DRIFT // APEX 0.5.1 beta](https://github.com/Gartom91/drift-apex-game/releases/latest)**, za darmo, na 64-bitowy Windows 10 i 11.
 
-Gra to ok. 10,6 GB do pobrania i 12 GB na dysku, dlatego jest podzielona na sześć plików ZIP.
+Gra to ok. 11,8 GB do pobrania i 13 GB na dysku, dlatego jest podzielona na siedem plików ZIP.
 
-1. Pobierz wszystkie sześć części.
-2. Rozpakuj każdą do tego samego folderu. W każdym pliku ZIP jest ten sam folder `DRIFT-APEX-0.5-beta`, a Windows połączy ich zawartość.
+1. Pobierz wszystkie siedem części.
+2. Rozpakuj każdą do tego samego folderu. W każdym pliku ZIP jest ten sam folder `DRIFT-APEX-0.5.1-beta`, a Windows połączy ich zawartość.
 3. Uruchom `DriftApex.exe`.
 
 Nie ma instalatora. Program nie jest podpisany, więc Windows może pokazać ostrzeżenie przy pierwszym uruchomieniu. Gra przygotowuje shadery dla karty graficznej, dlatego pierwszy start trwa na komputerze testowym ok. minuty, a na wolniejszych procesorach dłużej. Pierwsze wczytanie każdej trasy też jest wolniejsze niż następne.
@@ -78,16 +78,16 @@ Pięć presetów: LOW, MEDIUM, HIGH, ULTRA i REALISTIC. REALISTIC pozwala włąc
 
 | Trasa | Z path tracingiem | Bez path tracingu |
 |---|---|---|
-| Akiyama Pass | 70 | 90 |
-| Neon District | 67 | 81 |
-| Alpine Reverse | 70 | 87 |
-| Red Canyon | 90 | 110 |
-| Tsuyu Road | 67 | 82 |
-| Frostbite Pass | 70 | 86 |
-| Mud Valley | 73 | 83 |
+| Akiyama Pass | 71 | 90 |
+| Neon District | 71 | 81 |
+| Alpine Reverse | 72 | 87 |
+| Red Canyon | 96 | 110 |
+| Tsuyu Road | 69 | 82 |
+| Frostbite Pass | 78 | 86 |
+| Mud Valley | 78 | 83 |
 | Endless Drift | 66 | 86 |
 
-W wyścigu z pięcioma rywalami i path tracingiem jest średnio 67–91 FPS. Najczęściej poniżej 60 FPS spada Tsuyu Road: ok. 12% klatek w jeździe swobodnej. Z path tracingiem DLSS liczy trochę mniej pikseli niż zwykle na tym samym poziomie (JAKOŚĆ 60% zamiast 67%).
+W wyścigu z pięcioma rywalami i path tracingiem jest średnio 67–91 FPS. Najczęściej poniżej 60 FPS spada Tsuyu Road: ok. 9% klatek w jeździe swobodnej. Z path tracingiem DLSS liczy trochę mniej pikseli niż zwykle na tym samym poziomie (JAKOŚĆ 60% zamiast 67%).
 
 ## Języki
 

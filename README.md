@@ -16,12 +16,12 @@ A free drift racing game for Windows, built on Unreal Engine 5.8. Its own 240 Hz
 
 ## Download
 
-**[DRIFT // APEX 0.5 beta](https://github.com/Gartom91/drift-apex-game/releases/latest)**, free, for 64-bit Windows 10 and 11.
+**[DRIFT // APEX 0.5.1 beta](https://github.com/Gartom91/drift-apex-game/releases/latest)**, free, for 64-bit Windows 10 and 11.
 
-The game is about 10.6 GB to download and 12 GB on disk, so it comes as six ZIP files.
+The game is about 11.8 GB to download and 13 GB on disk, so it comes as seven ZIP files.
 
-1. Download all six parts.
-2. Extract every part into the same folder. Each ZIP contains the same `DRIFT-APEX-0.5-beta` folder, and Windows merges them.
+1. Download all seven parts.
+2. Extract every part into the same folder. Each ZIP contains the same `DRIFT-APEX-0.5.1-beta` folder, and Windows merges them.
 3. Run `DriftApex.exe`.
 
 There is no installer. The program is not signed, so Windows may show a warning on first launch. The game prepares shaders for your graphics card, so the first start takes about a minute on our test computer and longer on slower processors. The first load of each track is also slower than later ones.
@@ -78,16 +78,16 @@ Average FPS measured on a GeForce RTX 5070 Laptop (8 GB) at 1920×1200, REALISTI
 
 | Track | Path tracing on | Path tracing off |
 |---|---|---|
-| Akiyama Pass | 70 | 90 |
-| Neon District | 67 | 81 |
-| Alpine Reverse | 70 | 87 |
-| Red Canyon | 90 | 110 |
-| Tsuyu Road | 67 | 82 |
-| Frostbite Pass | 70 | 86 |
-| Mud Valley | 73 | 83 |
+| Akiyama Pass | 71 | 90 |
+| Neon District | 71 | 81 |
+| Alpine Reverse | 72 | 87 |
+| Red Canyon | 96 | 110 |
+| Tsuyu Road | 69 | 82 |
+| Frostbite Pass | 78 | 86 |
+| Mud Valley | 78 | 83 |
 | Endless Drift | 66 | 86 |
 
-Races with five rivals and path tracing average 67–91 FPS. Tsuyu Road dips below 60 FPS most often: about 12% of frames in free drift. With path tracing on, DLSS renders slightly fewer pixels than its usual presets (60% instead of 67% at Quality).
+Races with five rivals and path tracing average 67–91 FPS. Tsuyu Road dips below 60 FPS most often: about 9% of frames in free drift. With path tracing on, DLSS renders slightly fewer pixels than its usual presets (60% instead of 67% at Quality).
 
 ## Languages
 

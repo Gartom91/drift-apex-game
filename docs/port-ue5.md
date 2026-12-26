@@ -1,6 +1,6 @@
 # DRIFT // APEX na Unreal Engine 5
 
-Stan na 25.12.2026, wydanie 0.5 beta. Wzorcem była wcześniejsza wersja gry na innym silniku (1.1.1), w tekście: oryginał.
+Stan na 26.12.2026, wydanie 0.5.1 beta. Wzorcem była wcześniejsza wersja gry na innym silniku (1.1.1), w tekście: oryginał.
 
 Cel: obraz na poziomie Forza Horizon 6 i co najmniej 60 FPS w 1920×1200 na laptopowej RTX 5070 (8 GB VRAM). Polecenia i narzędzia opisuje [praca.md](praca.md).
 
@@ -110,16 +110,16 @@ Spakowana gra, RTX 5070 Laptop, 1920×1200, jakość REALISTIC, DLSS JAKOŚĆ, b
 
 | Trasa | Path tracing | Bez path tracingu | Path tracing, kabina | Path tracing, wyścig z 5 rywalami |
 |---|---|---|---|---|
-| Akiyama Pass | 70 (0%) | 90 | 69 | 67 (5%) |
-| Neon District | 67 (3%) | 81 | 71 | 70 (0%) |
-| Alpine Reverse | 70 (0%) | 87 | 70 | 67 (1%) |
-| Red Canyon | 90 (0%) | 110 | 84 | 91 (0%) |
-| Tsuyu Road | 67 (12%) | 82 | 73 | 67 (3%) |
-| Frostbite Pass | 70 (0%) | 86 | 71 | 69 (1%) |
-| Mud Valley | 73 (0%) | 83 | 76 | 74 (1%) |
+| Akiyama Pass | 71 (1%) | 90 | 69 | 67 (5%) |
+| Neon District | 71 (1%) | 81 | 71 | 70 (0%) |
+| Alpine Reverse | 72 (1%) | 87 | 70 | 67 (1%) |
+| Red Canyon | 96 (0%) | 110 | 84 | 91 (0%) |
+| Tsuyu Road | 69 (9%) | 82 | 73 | 67 (3%) |
+| Frostbite Pass | 78 (1%) | 86 | 71 | 69 (1%) |
+| Mud Valley | 78 (0%) | 83 | 76 | 74 (1%) |
 | Endless Drift | 66 (7%) | 86 | nie mierzono | nie mierzono |
 
-Kolumny z path tracingiem w jeździe swobodnej i w wyścigu są z 25 grudnia, z wersji po poprawkach. Pozostałe dwie są z wcześniejszego pomiaru.
+Pierwsza kolumna jest z 26 grudnia, z wersji 0.5.1 z nowymi nawierzchniami, oprócz Endless Drift. Wyścigi i Endless Drift są z 25 grudnia, a pozostałe dwie kolumny z wcześniejszego pomiaru. Po zmianie nawierzchni wyścig w Tsuyu Road dał 69 FPS (3%), a w Neon District 78 FPS (0%).
 
 - Przy path tracingu gra liczy mniej pikseli niż zwykle na tym samym poziomie DLSS: JAKOŚĆ 60% wysokości i szerokości zamiast 67%, ZRÓWNOWAŻONY 55% zamiast 58%. W kabinie i w widoku z góry w Neon District jest to 54%, a w wyścigu z więcej niż 2 rywalami na mokrej trasie 57%.
 - Bez DLSS (100%) i bez path tracingu REALISTIC daje 57 FPS w Akiyamie i 52 w Neon District. Do 60 FPS DLSS jest więc potrzebny.
@@ -129,6 +129,7 @@ Kolumny z path tracingiem w jeździe swobodnej i w wyścigu są z 25 grudnia, z 
 ## Czego nauczyła ta praca
 
 - UE domyślnie kompiluje obliczenia w trybie szybkim, który zmienia wyniki. `DriftCore` ma włączony tryb dokładny.
+- Serwer pamięci podręcznej silnika (Zen) nie zakłada folderów przez skrót katalogu. Gdy pamięć leży na innym dysku i prowadzi do niej skrót, pakowanie kończy się błędem 500. Skrypty podają mu prawdziwą ścieżkę (`UE-ZenDataPath` w `Tools/engine.cmd` i `Tools/sciezki.sh`).
 - Mosty i tunele zależą od sortowania z losowością, dlatego ich położenie jest zapisane jako dane z oryginału.
 - Gdy siatka nie ma drugiej pary współrzędnych tekstury, UE podstawia pierwszą, a nie zera. Malowane belki i ramy dostawały przez to co metr inne tworzywo. Uzupełnia to import.
 - Nanite zaokrągla normalne do 8 bitów i odbicia w gładkich karoseriach układają się w warstwice. Siatki aut i domów mają dokładność 13 bitów.
@@ -196,7 +197,7 @@ Stan z 2026-12-24. Wzorcem jest kod gry 1.1.1. **Jest** oznacza to samo co w ory
 
 | Co jest w oryginale | Nowa wersja |
 |---|---|
-| Droga, teren, las, budynki na 8 trasach | Zmienione: nowe drzewa, rośliny, głazy, budynki, śnieg i błoto, tekstury do 4K |
+| Droga, teren, las, budynki na 8 trasach | Zmienione: nowe drzewa, rośliny, głazy, budynki, śnieg i błoto, skany nawierzchni do 8K |
 | NEON DISTRICT | Zmienione: gęste centrum z wieżowcami i dwa tunele pod budynkami (opis niżej) |
 | Dym, kurz, iskry, ślady opon, liście, ogień z wydechu | Jest |
 | Cienie drzew, budynków i rzeczy przy drodze | Zmienione: liście, gałęzie, ściany i drobne przedmioty rzucają i przyjmują cienie na każdym poziomie jakości |
@@ -259,6 +260,29 @@ KAZE S13X, poziom ŚREDNI. Próby: `compare.exe -nawierzchnie s13x 1 bryla`. Prz
 
 **Lód i twarde miejsca.** Na trasie śnieżnej są odcinki z lodem (przyczepność 0,23), a na błotnej miejsca, gdzie trzyma lepiej: stary asfalt (0,84) i ubity żwir (0,72). Widać je z daleka i działają tak samo na rywali. Są też w trybie bez końca, za każdym razem gdzie indziej.
 
+### Wygląd nawierzchni
+
+Od 26 grudnia każda trasa ma własny asfalt, pobocze i dwie warstwy gruntu ze skanów. Zestawy są w tabeli `GRUNT` w `Tools/shaders.mjs`, a wspólny kod w `Shaders/Podloze.ush`.
+
+| Trasa | Asfalt | Pobocze | Grunt |
+|---|---|---|---|
+| Akiyama Pass | `asphalt_02` | `brown_mud_rocks_01` | `leaves_forest_ground`, `forrest_ground_01` |
+| Neon District | `asphalt_pit_lane` | `asphalt_02` (stary, jaśniejszy) | płyty chodnikowe |
+| Alpine Reverse | `asphalt_04` | `rocky_trail` | `forrest_ground_01`, `forest_leaves_04` |
+| Red Canyon | `asphalt_04` | `rocky_trail` | `dry_ground_rocks`, `gravelly_sand` |
+| Tsuyu Road | `asphalt_pit_lane` | `brown_mud_rocks_01` | `forrest_ground_01`, `forest_leaves_02` |
+| Frostbite Pass | śnieg i lód jak dotąd | `rocky_trail` | śnieg, a spod niego `forrest_ground_01`, `forest_leaves_04` |
+| Mud Valley | błoto jak dotąd | trawa z błotem | `brown_mud_rocks_01`, `forrest_ground_01` |
+
+- Doszło 12 zestawów z Poly Haven (CC0), 46 plików, ok. 1,1 GB: 7 w 8K i 5 w 4K. Leżą w `C:/UE5/Pobrane/PolyHaven`.
+- Szczegółów nie brakowało przez rozdzielczość. Suchy grunt odbijał niebo tak mocno jak gładka powierzchnia i jednolita poświata zakrywała ziarno. Teraz połysk zależy od chropowatości i szczelin (`Sheen`, wyjście `Specular` materiału).
+- Kafle skanu łączą się po kamykach i źdźbłach, a nie zwykłym przenikaniem, które rozmywało co trzeci metr. Ta sama funkcja wybiera kolor i rzeźbę; wcześniej wypukłości nie zgadzały się z obrazem.
+- Jezdnię cieniuje dodatkowo zdjęcie prawdziwej drogi z powietrza (`aerial_asphalt_01`, 30 m): łaty, ślady opon, spękania. Import uśrednia je w kwadratach 8 na 8, bo podbity kontrast wydobywał ślady kompresji JPEG jako trzycentymetrową kratkę.
+- Z kilku metrów drobne kruszywo zlewa się w szarość, dlatego z odległością wchodzi ten sam skan w większej skali.
+- Droga śnieżna ma ślady pługa i gładkie połacie, a bryły śniegu leżą miejscami.
+- Rozmycie w ruchu jest słabsze przy małej prędkości i rośnie do dawnego poziomu przy dużej.
+- Na LOW tekstury mają połowę rozdzielczości (`r.Streaming.MipBias`).
+
 ### NEON DISTRICT
 
 - Trasa ma ten sam przebieg, ale dwa razy zjeżdża 6,2 m pod ziemię: na 100–380 m i 1720–2000 m. Nad drogą stoją budynki. W trybie bez końca takich zjazdów jest 7. Wysokość drogi różni się tam od oryginału celowo.
@@ -275,10 +299,10 @@ KAZE S13X, poziom ŚREDNI. Próby: `compare.exe -nawierzchnie s13x 1 bryla`. Prz
 
 ## Co zostało
 
-- Przy path tracingu część klatek spada poniżej 60 FPS, najwięcej w Tsuyu Road (12%) i Endless Drift (7%). W Neon District w dwóch z trzech przejazdów trafiła się pojedyncza klatka ok. 75 ms.
+- Przy path tracingu część klatek spada poniżej 60 FPS, najwięcej w Tsuyu Road (9%) i Endless Drift (7%). W Neon District w dwóch z trzech przejazdów trafiła się pojedyncza klatka ok. 75 ms.
 - Path tracing rozmazuje liście bliżej niż 2 m od kamery i pokazuje cienkie szpary między kafelkami terenu w trawie.
 - Rozbity przód kosztuje dziś tylko 0,1–0,3% czasu okrążenia, a uszkodzone zawieszenie 1–5%. Do ustalenia, czy kary mają być mocniejsze.
 - Kabina Vento ma małą szparę przy słupku, a dłonie kierowcy mają uproszczone ruchy.
 - Do ręcznego sprawdzenia zostają: ekonomia kariery w dłuższej grze, pad innej firmy niż Xbox i dźwięk na słuchawkach.
-- Nie ma instalatora. Gra to folder o rozmiarze ok. 12 GB; uruchamia ją `DriftApex.exe`.
+- Nie ma instalatora. Gra to folder o rozmiarze ok. 13 GB; uruchamia ją `DriftApex.exe`.
 - Ze zdjęć wzorcowych celowo pominięte są porozrzucane ubrania i postacie-zjawy, bo należą do historii z tamtych obrazów, oraz pikselowe zakłócenie całego ekranu. Zakłócenie widać tylko na ekranach reklamowych.

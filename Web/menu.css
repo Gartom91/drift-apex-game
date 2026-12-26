@@ -1,3 +1,5 @@
 /* strona leży na obrazie z silnika: tło jest przezroczyste, a rozmycie pod pełnymi ekranami robi silnik */
 html,body{background:transparent}#hud,#touch{display:none!important}#ui{pointer-events:auto}.full{backdrop-filter:none}#fps.on{display:none}
 ::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22)}
+.profile-warning{border-inline-start:3px solid var(--ac,#ff5a1f);background:rgba(10,11,13,.9);padding:.45em .7em;font:600 clamp(14px,2.1cqh,20px)/1.2 var(--t);overflow-wrap:anywhere;flex-shrink:0}
+.profile-warning small{display:block;font-size:.85em;margin-top:.25em}

@@ -16,17 +16,23 @@ A free drift racing game for Windows, built on Unreal Engine 5.8. Its own 240 Hz
 
 ## Download
 
-**[DRIFT // APEX 0.5.1 beta](https://github.com/Gartom91/drift-apex-game/releases/latest)**, free, for 64-bit Windows 10 and 11.
+**[DRIFT // APEX 0.5.2 beta](https://github.com/Gartom91/drift-apex-game/releases/latest)**, free, for 64-bit Windows 10 and 11.
 
 The game is about 11.8 GB to download and 13 GB on disk, so it comes as seven ZIP files.
 
 1. Download all seven parts.
-2. Extract every part into the same folder. Each ZIP contains the same `DRIFT-APEX-0.5.1-beta` folder, and Windows merges them.
+2. Extract every part into the same folder. Each ZIP contains the same `DRIFT-APEX-0.5.2-beta` folder, and Windows merges them.
 3. Run `DriftApex.exe`.
 
 There is no installer. The program is not signed, so Windows may show a warning on first launch. The game prepares shaders for your graphics card, so the first start takes about a minute on our test computer and longer on slower processors. The first load of each track is also slower than later ones.
 
 **This is a beta.** It was tested on one computer: GeForce RTX 5070 Laptop (8 GB), 64 GB of RAM, Windows 11. Other graphics cards are untested. Known issues are listed in [docs/port-ue5.md](docs/port-ue5.md) (in Polish).
+
+### Moving your profile to 0.5.2
+
+When upgrading to 0.5.2, extract the new folder alongside `DRIFT-APEX-0.5.1-beta`. At first launch, the game copies the first valid `DriftApex\Saved\profil.json` it finds, checking the current installation first and then neighboring older beta folders in descending version order. The original stays in its folder. If `%LOCALAPPDATA%\DriftApex\Saved\profil.json` already exists, that file takes priority.
+
+If you install 0.5.2 elsewhere, you can copy the old `DriftApex\Saved\profil.json` to `%LOCALAPPDATA%\DriftApex\Saved\` before first launch, provided the destination has no profile yet.
 
 ## Tracks
 

@@ -30,7 +30,7 @@ public:
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override;
 private:
 	struct FBonus { FString Text, Points; double Born; }; struct FPen;
-	FHudState D; double Now = 0, Shown = 0, Seen = 0, Held = 0, HeldTime = 0, HeldSpeed = 0, HoldTill = 0, PopAt = -9, CountAt = -9, ToastTill = -9, DeltaTill = -9, MapT = 0; float DriftA = 0, ToastA = 0, WearA = 0; FString Points = TEXT("0"), Under, Count, Toast, Delta; bool bHeld = false, bFail = false, bBank = false, bDeltaGood = false, bDemo = false; TArray<FBonus> Bonus;
+	FHudState D; double Now = 0, Shown = 0, Seen = 0, Held = 0, HeldTime = 0, HeldSpeed = 0, HoldTill = 0, PopAt = -9, CountAt = -9, ToastTill = -9, DeltaTill = -9, MapT = 0; float DriftA = 0, ToastA = 0, WearA = 0; int32 Mult = 1; FString Points = TEXT("0"), Under, Count, Toast, Delta; bool bHeld = false, bFail = false, bBank = false, bDeltaGood = false, bDemo = false; TArray<FBonus> Bonus;
 	TSharedPtr<const FCompositeFont> Saira[3], Barlow[2];
 	// minimapa: odległość każdego piksela od całej drogi i od części już przejechanej
 	static constexpr int32 Map = 392; const drift::Track* Road = nullptr; TArray<FVector2f> Line; TArray<float> Far, Done; TStrongObjectPtr<UTexture2D> Tex; FSlateBrush MapBrush; int32 DoneTo = 0, First = 0; double StartS = 0, FinishS = 1;

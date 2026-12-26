@@ -4,11 +4,48 @@
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
-bool FDaxFile::Load(const FString& File)
+bool FDaxFile::Load(const FString& File, bool bTrack)
 {
+	Head.Reset();
 	if (!FFileHelper::LoadFileToArray(Bytes, *File) || Bytes.Num() < 8 || FMemory::Memcmp(Bytes.GetData(), "DAX1", 4) != 0) { UE_LOG(LogDrift, Error, TEXT("Nie da się wczytać %s"), *File); return false; }
-	const uint32 Len = *reinterpret_cast<const uint32*>(Bytes.GetData() + 4); if (8 + int64(Len) > Bytes.Num()) return false; Base = 8 + int64(Len);
-	const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(Bytes.GetData() + 8), Len); const TSharedRef<TJsonReader<>> R = TJsonReaderFactory<>::Create(FString(Text.Length(), Text.Get())); return FJsonSerializer::Deserialize(R, Head) && Head.IsValid();
+	const uint8* Size = Bytes.GetData() + 4;
+	const uint32 Len = uint32(Size[0]) | (uint32(Size[1]) << 8) | (uint32(Size[2]) << 16) | (uint32(Size[3]) << 24);
+	if (Len >= uint32(MAX_int32) || int64(Len) > Bytes.Num() - 8)
+	{
+		UE_LOG(LogDrift, Error, TEXT("Nieprawidłowa długość nagłówka DAX1 w %s"), *File);
+		return false;
+	}
+	const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(Bytes.GetData() + 8), int32(Len));
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(FString(Text.Length(), Text.Get()));
+	TSharedPtr<FJsonObject> Parsed;
+	if (!FJsonSerializer::Deserialize(Reader, Parsed) || !Parsed.IsValid()) return false;
+	if (bTrack)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Places = nullptr;
+		if (!Parsed->TryGetArrayField(TEXT("place"), Places))
+		{
+			UE_LOG(LogDrift, Error, TEXT("Brak tablicy place w %s"), *File);
+			return false;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Places)
+		{
+			const TSharedPtr<FJsonObject>* Object = nullptr;
+			const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
+			if (!Value.IsValid() || !Value->TryGetObject(Object) || !Object->IsValid() ||
+				!(*Object)->TryGetArrayField(TEXT("at"), At) || At->Num() != 3 ||
+				At->ContainsByPredicate([](const TSharedPtr<FJsonValue>& Axis)
+				{
+					return !Axis.IsValid() || Axis->Type != EJson::Number || !FMath::IsFinite(Axis->AsNumber());
+				}))
+			{
+				UE_LOG(LogDrift, Error, TEXT("Nieprawidłowe położenie place.at w %s"), *File);
+				return false;
+			}
+		}
+	}
+	Base = 8 + int64(Len);
+	Head = MoveTemp(Parsed);
+	return true;
 }
 void FDaxFile::Relay(const drift::Route& R)
 {

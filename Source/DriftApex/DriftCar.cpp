@@ -58,7 +58,7 @@ bool ADriftCar::Setup(const FDriftRace& R, bool bBot)
 	const std::string T(TCHAR_TO_UTF8(*TrackId)), K(TCHAR_TO_UTF8(*CarId)); const int32 Level = FMath::Clamp(R.Level, 0, int32(Levels().size()) - 1); const drift::Level& Lv = Levels()[Level]; const TrackDef& Def = TrackOf(T);
 	if (Def.endless) { if (!Way || !Way->track) { UE_LOG(LogDrift, Error, TEXT("Brak drogi trasy bez końca %s"), *TrackId); return false; } Path.Reset(Way->track.release()); Ground = MakeUnique<drift::World>(*Path, Way); } else { Path = MakeUnique<drift::Track>(Def); Ground = MakeUnique<drift::World>(*Path); } Run = MakeUnique<drift::Run>(*Path, Ground.Get(), CarOf(K), R.Tune, Level, R.Assist < 0 ? Lv.assist : R.Assist, Def.mu); Run->auto_ = bBot; Run->hurt = bDamaged; Run->dmg.k = R.Damage > 1 ? Lv.hurt : 0; Run->mode = ModeOf(R.Mode); Run->score.zones = ZonesOf(*Path); Run->sim.Real(); if (!FParse::Param(FCommandLine::Get(), TEXT("DriftNoWind"))) { int32 Seed = bBot || FParse::Param(FCommandLine::Get(), TEXT("unattended")) ? 7 : FMath::Rand(); FParse::Value(FCommandLine::Get(), TEXT("DriftWind="), Seed); Air = MakeUnique<drift::Breeze>(BaseOf(Def.id), uint32(Seed)); Run->sim.breeze = Air.Get(); } Run->sim.puddles = nullptr; Hard.reset(); if (Def.theme.wet > .01 || Def.theme.cover.size()) { TArray<uint8> B; if (FFileHelper::LoadFileToArray(B, *(FPaths::ProjectContentDir() / TEXT("Drift/puddles.bin"))) && Water.Load(B.GetData(), B.Num())) { Water.Soften(); Water.wet = Def.theme.wet; Water.mud = BaseOf(Def.id) == "mud"; if (Def.theme.wet > .01 && Def.theme.cover != "snow") Run->sim.puddles = &Water; /* lód i twarde miejsca: na stałej trasie zawsze te same, w trybie bez końca inne przy każdej drodze */ if (Hard = Firm::Make(*Path, Way.get(), Way ? Way->seed : 20261224u); Hard) { Hard->noise = &Water; if (!FParse::Param(FCommandLine::Get(), TEXT("DriftNoFirm"))) Run->sim.firm = Hard.get(); UE_LOG(LogDrift, Display, TEXT("%s: %d miejsc"), Hard->ice ? TEXT("Lód na drodze") : TEXT("Twarde miejsca w błocie"), int32(Hard->spots.size())); } } else UE_LOG(LogDrift, Error, TEXT("Brak danych kałuż")); }
 	Road = MakeUnique<drift::Scenery>(*Ground, Run->sim); Road->real = true; if (TArray<uint8> Hit; !FFileHelper::LoadFileToArray(Hit, *(FPaths::ProjectContentDir() / TEXT("Drift") / TrackId + TEXT(".hit"))) || ![&] { if (!Way) return Road->Load(Hit.GetData(), Hit.Num()); const std::vector<uint8> Own = Way->Hit(Hit.GetData(), size_t(Hit.Num())); return Road->Load(Own.data(), Own.size()); }()) { UE_LOG(LogDrift, Error, TEXT("Brak danych zderzeń trasy %s"), *TrackId); return false; } Run->Restart(); View = Run->sim.view; Ruts.Setup(GetWorld(), BaseOf(Path->def.id)); Ruts.Firm(Run->sim.firm); Ruts.Clear(); Washed();
-	Run->score.onEvent = [this](const char* Kind, const std::string& Text, double Value) { Say(UTF8_TO_TCHAR(Kind), UTF8_TO_TCHAR(Text.c_str()), Value); }; const double S0 = Path->startS, L = Path->finishS - S0; if (Run->mode != Mode::Free) for (int32 I = 1; I < 5 && L > 0; I++) Cps.Add(S0 + L * I / 5);
+	Run->score.onEvent = [this](const char* Kind, const std::string& Text, double Value) { Say(UTF8_TO_TCHAR(Kind), UTF8_TO_TCHAR(Text.c_str()), Value); };
 	Best = R.RecScore; BestTime = R.RecTime; BestSplits = R.RecSplits; if (FString J; !bMenu && FFileHelper::LoadFileToString(J, *(FPaths::ProjectSavedDir() / TEXT("rekordy.json")))) { TSharedPtr<FJsonObject> O; const TSharedPtr<FJsonObject>* Q = nullptr; if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(J), O) && O && O->TryGetObjectField(TrackId + TEXT(":") + R.Mode, Q)) { (*Q)->TryGetNumberField(TEXT("score"), Best); (*Q)->TryGetNumberField(TEXT("time"), BestTime); const TArray<TSharedPtr<FJsonValue>>* A = nullptr; if ((*Q)->TryGetArrayField(TEXT("splits"), A)) for (const auto& V : *A) BestSplits.Add(V->AsNumber()); } }
 	// rywale: ta sama fizyka, inny kierowca; w karierze ich tempo zależy też od poziomu trudności
 	for (int32 I = 0; I < R.Rivals; I++)
@@ -79,13 +79,13 @@ void ADriftCar::Crumple(bool bOn)
 	if (!Model || !Run) return; drift::Dent D{}; D.y = .4; D.z = 1; D.dz = -1; D.depth = .0005; D.across = D.up = D.deep = .05; const auto Do = [&](UDriftModel* M, const Damage& Q) { if (!M) return; if (bOn) M->Dent(D, 1); else M->Mend(); M->Refresh(Q); };
 	Do(Model, Run->dmg); for (int32 I = 0; I < Others.Num() && I < int32(Field.size()); I++) Do(Others[I], Field[I]->wounds.dmg);
 }
-void ADriftCar::Again() { if (GEngine) GEngine->ForceGarbageCollection(false); /* w trakcie jazdy silnik nie sprząta, bo to przycina obraz */ Ruts.Clear(); Washed(); Run->Restart(); for (auto& V : Field) { V->Grid(); V->wounds.Mend(); } for (int32 I = 0; I < Others.Num(); I++) { Others[I]->Mend(); Others[I]->Refresh(Field[I]->wounds.dmg); Others[I]->Pose(Field[I]->view, Field[I]->sim.car, &Field[I]->wounds.dmg, 0, 0); } Place = Field.size() + 1; View = Run->sim.view; Acc = 0; DoneT = Flash = 0; Laps = Crashes = Hops = 0; bTold = false; Camera(0, true); Countdown(); }
+void ADriftCar::Again() { if (GEngine) GEngine->ForceGarbageCollection(false); /* w trakcie jazdy silnik nie sprząta, bo to przycina obraz */ Ruts.Clear(); Washed(); Run->Restart(); for (auto& V : Field) { V->Grid(); V->wounds.Mend(); } for (int32 I = 0; I < Others.Num(); I++) { Others[I]->Mend(); Others[I]->Refresh(Field[I]->wounds.dmg); Others[I]->Pose(Field[I]->view, Field[I]->sim.car, &Field[I]->wounds.dmg, 0, 0); } Place = Field.size() + 1; View = Run->sim.view; Acc = 0; DoneT = Flash = 0; Laps = Crashes = Hops = 0; bTold = false; Camera(0, true); Countdown(); if (UDriftMenu* M = UDriftMenu::Get(this)) M->ResetRun(); }
 /** Liczby, których potrzebuje ekran wyniku, sklep i kariera. */
 FString ADriftCar::Line() const { const Simulation& S = Run->sim; return FString::Printf(TEXT("%.0f km/h, gaz %.2f, hamulec %.2f, ręczny %.0f, skręt %.2f, gałka %.2f, bieg %d, automat %d, kamera %d, asysta %d, poślizg %.0f°, wibracje %.2f/%.2f, pauza %d, powroty %d"), S.car.speed * 3.6, Run->in.throttle, Run->in.brake, Run->in.handbrake, S.car.steer, Run->analog, S.car.gear, S.car.automatic ? 1 : 0, CamMode, int32(S.car.assist), S.car.beta / kDeg, FPlatformTime::Seconds() < RumbleTill ? RumbleS : 0, FPlatformTime::Seconds() < RumbleTill ? RumbleW : 0, bPause ? 1 : 0, Run->returns); }
 FString ADriftCar::ResultJson(bool bFinished) const
 {
 	Scoring P = Run->score; if (Run->mode == Mode::Free && !bFinished) { P.onEvent = nullptr; P.Bank(); } /* wyjście z jazdy dowolnej zalicza trwającą serię */ FString Out; const auto W = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out); const int32 N = Field.size() + 1; W->WriteObjectStart(); W->WriteValue(TEXT("finished"), bFinished); W->WriteValue(TEXT("place"), bFinished ? PlaceOf(0, Run->time, true, Field) : N); W->WriteValue(TEXT("field"), N); W->WriteValue(TEXT("score"), P.total); W->WriteValue(TEXT("best"), P.best); W->WriteValue(TEXT("time"), Run->time); W->WriteValue(TEXT("longest"), P.longest); W->WriteValue(TEXT("angle"), P.bestAngle / kDeg); W->WriteValue(TEXT("dist"), Run->Distance());
-	W->WriteObjectStart(TEXT("stats")); for (const auto& Q : P.stats) W->WriteValue(FString(UTF8_TO_TCHAR(Q.first.c_str())), Q.second); W->WriteObjectEnd(); W->WriteArrayStart(TEXT("splits")); for (double V : Splits) W->WriteValue(V); W->WriteArrayEnd(); W->WriteValue(TEXT("crashes"), Run->crashes); W->WriteValue(TEXT("bumps"), Run->bumps); W->WriteValue(TEXT("returns"), Run->returns); W->WriteObjectEnd(); W->Close(); return Out;
+	W->WriteObjectStart(TEXT("stats")); for (const auto& Q : P.stats) W->WriteValue(FString(UTF8_TO_TCHAR(Q.first.c_str())), Q.second); W->WriteObjectEnd(); W->WriteArrayStart(TEXT("splits")); for (double V : Run->Splits()) W->WriteValue(V); W->WriteArrayEnd(); W->WriteValue(TEXT("crashes"), Run->crashes); W->WriteValue(TEXT("bumps"), Run->bumps); W->WriteValue(TEXT("returns"), Run->returns); W->WriteObjectEnd(); W->Close(); return Out;
 }
 /** Wibracje pada: mocny i słaby silnik przez Ms milisekund. */
 void ADriftCar::Rumble(double Strong, double Weak, double Ms) { const double Now = FPlatformTime::Seconds(); if (Now > RumbleTill || Strong >= RumbleS) { RumbleS = clampd(Strong, 0, 1); RumbleW = clampd(Weak, 0, 1); RumbleTill = Now + Ms / 1000; } }
@@ -96,9 +96,13 @@ void ADriftCar::ReadInput(double Dt)
 	// próba tempa: te same „klawisze” o tych samych porach przy różnych FPS, -DriftPilot="0:g|3:gl|4.2:g" (g gaz, h hamulec, l i p skręt, r ręczny)
 	static const FString Pilot = [] { FString S; FParse::Value(FCommandLine::Get(), TEXT("DriftPilot="), S, false); return S; }(); if (Pilot.Len()) { if (CountT <= 0) PilotT += Dt; FString Now; TArray<FString> L; Pilot.ParseIntoArray(L, TEXT("|")); for (const FString& Q : L) { FString A, B; if (Q.Split(TEXT(":"), &A, &B) && PilotT > 0 && PilotT >= FCString::Atod(*A)) Now = B; } Up = Now.Contains(TEXT("g")); Dn = Now.Contains(TEXT("h")); Dir = Now.Contains(TEXT("l")) ? 1 : Now.Contains(TEXT("p")) ? -1 : 0; bHand = Now.Contains(TEXT("r"));
 		if (PilotT >= PilotAt) { PilotAt += 1; const drift::Car& C = Run->sim.car; UE_LOG(LogDrift, Display, TEXT("TEMPO %.0f s: zegar %.2f, fizyka %.2f, s %.1f, %.1f km/h, kąt %.1f, bieg %d, kadr %.1f"), PilotT, FPlatformTime::Seconds() - PilotWall, (Steps - PilotSteps) / 240., Run->sim.s, C.speed * 3.6, C.yaw / kDeg, C.gear, Cam->FieldOfView); } else if (PilotT <= 0) { PilotWall = FPlatformTime::Seconds(); PilotSteps = Steps; } }
-	In.throttle += clampd((Up ? 1 : 0) - In.throttle, -9 * Dt, 7 * Dt); In.brake += clampd((Dn ? 1 : 0) - In.brake, -10 * Dt, 6 * Dt); In.handbrake = bHand || P->IsInputKeyDown(EKeys::SpaceBar) || Down(EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right) ? 1 : 0;
+	Run->keyThrottle += clampd((Up ? 1 : 0) - Run->keyThrottle, -9 * Dt, 7 * Dt);
+	Run->keyBrake += clampd((Dn ? 1 : 0) - Run->keyBrake, -10 * Dt, 6 * Dt);
+	In.handbrake = bHand || P->IsInputKeyDown(EKeys::SpaceBar) || Down(EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right) ? 1 : 0;
 	const double X = P->GetInputAnalogKeyState(EKeys::Gamepad_LeftX), A = std::fabs(X) < 0.09 ? 0 : (std::fabs(X) - 0.09) / 0.91; Run->hasAnalog = A > 0; Run->analog = A > 0 ? -sgn(X) * std::pow(A, 1.45) : 0; if (P->IsInputKeyDown(EKeys::Gamepad_DPad_Left)) Dir = 1; if (P->IsInputKeyDown(EKeys::Gamepad_DPad_Right)) Dir = -1; Run->dir = clampd(Dir, -1, 1);
-	const double G = Trigger(P->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis), 0.62), H = Trigger(P->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis), 0.9); if (G > 0) In.throttle = Up ? std::max(In.throttle, G) : G; if (H > 0) In.brake = Dn ? std::max(In.brake, H) : H;
+	const double G = Trigger(P->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis), 0.62), H = Trigger(P->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis), 0.9);
+	In.throttle = !Up && G > 0 ? G : std::max(Run->keyThrottle, G);
+	In.brake = !Dn && H > 0 ? H : std::max(Run->keyBrake, H);
 	for (const auto& [Q, D] : {MakeTuple(EKeys::E, 1), MakeTuple(EKeys::LeftControl, 1), MakeTuple(EKeys::RightControl, 1), MakeTuple(EKeys::Gamepad_RightShoulder, 1), MakeTuple(EKeys::Q, -1), MakeTuple(EKeys::LeftShift, -1), MakeTuple(EKeys::RightShift, -1), MakeTuple(EKeys::Gamepad_LeftShoulder, -1)}) if (P->WasInputKeyJustPressed(Q) && CountT <= 0) { UDriftMenu* M = UDriftMenu::Get(this); if (bMenu && Run->sim.car.automatic) { Run->sim.car.automatic = Opt.bAuto = false; Say(TEXT("toast"), TEXT("SKRZYNIA MANUALNA")); if (M) M->Changed(TEXT("{auto:false}")); } Run->sim.car.Shift(D); }
 	if (P->WasInputKeyJustPressed(EKeys::C) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) { static const TCHAR* N[] = {TEXT("IZOMETRYCZNA"), TEXT("BLISKA"), TEXT("DALEKA"), TEXT("OBROTOWA"), TEXT("ZA AUTEM"), TEXT("Z MASKI"), TEXT("Z KABINY")}; SetCam(CamMode + 1); Opt.Cam = CamMode; Say(TEXT("toast"), UDriftMenu::T(TEXT("KAMERA: {0}")).Replace(TEXT("{0}"), *UDriftMenu::T(N[CamMode]))); if (UDriftMenu* M = UDriftMenu::Get(this)) M->Changed(FString::Printf(TEXT("{cam:%d}"), CamMode)); }
 	if (P->WasInputKeyJustPressed(EKeys::V) || P->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)) { const int32 I = (Run->sim.car.assist + 1) % int32(Assists().size()); Run->sim.car.assist = Opt.Assist = I; Say(TEXT("toast"), UDriftMenu::T(TEXT("ASYSTA: {0}")).Replace(TEXT("{0}"), *UDriftMenu::T(UTF8_TO_TCHAR(Assists()[I].name.c_str())))); if (UDriftMenu* M = UDriftMenu::Get(this)) M->Changed(FString::Printf(TEXT("{assist:%d}"), I)); }
@@ -123,11 +127,14 @@ void ADriftCar::Tick(float DeltaTime)
 		drift::Car& E = S.car; const double Idle = E.spec->idle; E.rpm += (Idle + Run->in.throttle * (E.spec->redline * 0.82 - Idle) - E.rpm) * std::min(1.0, Dt * 6); E.throttle = Run->in.throttle; Acc = 0; Rivals(Dt, false); Show(Dt); Soft(Dt); Camera(Dt, bCut); Noise(Dt, E.gear); Particles(Dt, false); return;
 	}
 	// stały krok 240 Hz; przy dłuższej przerwie nie nadrabia więcej niż 0,12 s, tak jak oryginał
+	const size_t SplitsBefore = Run->Splits().size();
 	const int32 Gear0 = S.car.gear; Acc = std::min(Acc + Dt, 0.12); while (Acc >= kDt) { const Pose Was = S.prev = S.Snap(); const int N = Run->returns; Run->Step(); Steps++; Acc -= kDt; if (Run->hops != Hops && Run->glide) { Hops = Run->hops; S.prev = Was; Glide(); } if (Run->returns != N || Run->laps != Laps || Run->hops != Hops) { S.prev = S.Snap(); bSnap = true; } if (Run->hops != Hops) { Hops = Run->hops; Ruts.Clear(); if (Fx && Fx->Get()) Fx->Get()->Clear(); } if (Run->laps != Laps) { Laps = Run->laps; Flash = .6; Say(TEXT("toast"), TEXT("NOWE OKRĄŻENIE")); } if (!Field.empty()) Duel(kDt); }
+	const auto& Splits = Run->Splits();
+	if (Splits.size() > SplitsBefore) ShowCheckpoint(int32(Splits.size()) - 1, Splits.back());
 	View = Between(S.prev, S.Snap(), bSnap ? 1 : Acc / kDt); Impacts(Dt);
 	if (Field.size()) { S.view = View; Rivals(Dt, true); } Flash = std::max(0.0, Flash - Dt * 1.6); if (!Run->done) Rules(Dt); if (Run->finished && !Run->done) { Finish(); if (!bMenu) { Again(); bSnap = true; } else Run->done = true; }
 	// ekran wyniku pojawia się chwilę po mecie, a auto samo hamuje
-	if (Run->done && !bTold && (DoneT += Dt) > 1.5) { bTold = true; if (drift::Sound* A = Snd()) A->Active(false); if (UDriftMenu* M = UDriftMenu::Get(this)) M->Finish(ResultJson(!Run->failed)); }
+	if (Run->done && !bTold && (DoneT += Dt) > 1.5) { bTold = true; if (drift::Sound* A = Snd()) A->Active(false); if (UDriftMenu* M = UDriftMenu::Get(this)) M->Finish(); }
 	if (std::fabs(S.car.beta) > 12 * kDeg && S.car.speed > 7) Rumble(0.05, std::min(0.35, S.car.speed / 90), 60); if (APlayerController* Pc = Cast<APlayerController>(GetController())) { const bool bOn = FPlatformTime::Seconds() < RumbleTill && !Run->auto_; Pc->ForceFeedbackScale = 1; static const FName Tag(TEXT("Drift")); if (bOn) { Pc->PlayDynamicForceFeedback(RumbleS, 0.05f, true, false, true, false, EDynamicForceFeedbackAction::Start); Pc->PlayDynamicForceFeedback(RumbleW, 0.05f, false, true, false, true, EDynamicForceFeedbackAction::Start); } }
 	{ double Stony = 0; for (const Surface* K : S.env.kind) if (K) Stony += K->bump * .25; if (Stony > 0 && !S.air && FPlatformTime::Seconds() > RumbleTill) Rumble(.05 * Stony * smooth(3, 20, S.car.speed), .11 * Stony * smooth(1, 14, S.car.speed), 70); } Show(Dt); Soft(Dt); Camera(Dt, bSnap || bCut); Noise(Dt, Run->back.Frozen() ? S.car.gear : Gear0); Particles(Dt, false); ReturnTest(Dt);
 }
@@ -142,14 +149,14 @@ void ADriftCar::Glide()
 /** Jeden krok wyścigu, 240 razy na sekundę jak jazda gracza: rywale ruszają po graczu, potem auta rozsuwają się i oddają sobie pęd (kolejność z src/game/race.js). Raz na klatkę zderzenia zależałyby od liczby FPS. */
 void ADriftCar::Duel(double Dt)
 {
-	Simulation& S = Run->sim; std::vector<Simulation*> All{&S}; for (auto& V : Field) All.push_back(&V->sim); for (auto& V : Field) V->Update(Dt, true, S.s, All, Run->time);
+	Simulation& S = Run->sim; std::vector<Simulation*> All{&S}; for (auto& V : Field) All.push_back(&V->sim); for (auto& V : Field) V->Update(Dt, true, S.s, All, Run->RaceTime());
 	Pairs.clear(); Hit Mine; Collide(All, Pairs, Mine); if (Mine.v > 0) { Mine.car = true; S.AddHit(Mine); }
 	for (const CarHit& P : Pairs) { Hit H = P.h; H.v *= .75; if (P.a == 0) Run->Wreck(H); else if (Field[P.a - 1]->hurt) Field[P.a - 1]->wounds.Wreck(Field[P.a - 1]->sim.car, H, 1, Clock); if (Rival& B = *Field[P.b - 1]; B.hurt) B.wounds.Wreck(B.sim.car, H, -1, Clock); if (P.a && Fx && Fx->Get()) Fx->Get()->Hit(P.h, Field[P.a - 1]->sim.car); }
 }
 /** Obraz i dźwięk rywali, raz na klatkę. */
 void ADriftCar::Rivals(double Dt, bool bRun)
 {
-	if (Field.empty()) return; Simulation& S = Run->sim; if (!bRun) { std::vector<Simulation*> All{&S}; for (auto& V : Field) All.push_back(&V->sim); for (auto& V : Field) V->Update(Dt, false, S.s, All, Run->time); }
+	if (Field.empty()) return; Simulation& S = Run->sim; if (!bRun) { std::vector<Simulation*> All{&S}; for (auto& V : Field) All.push_back(&V->sim); for (auto& V : Field) V->Update(Dt, false, S.s, All, Run->RaceTime()); }
 	if (bRun)
 	{
 		for (auto& V : Field) V->sim.view = Between(V->sim.prev, V->sim.Snap(), Acc / kDt);
@@ -266,20 +273,54 @@ void ADriftCar::Say(const TCHAR* Kind, const FString& Text, double Value)
 {
 	if (Events.Num() < 64) Events.Add({FName(Kind), Text, Value}); const FString K(Kind); if (drift::Sound* A = Snd()) if (K == TEXT("bonus") || K == TEXT("mult") || K == TEXT("bank") || K == TEXT("fail")) A->Ui(TCHAR_TO_UTF8(Kind));
 }
-void ADriftCar::Countdown() { if (drift::Sound* A = Snd()) A->Active(true); Cpi = 0; Splits.Reset(); WrongT = OffHint = 0; bWasBack = bWasOff = false; Events.Reset(); Say(TEXT("reset"), FString()); LastCount = 0; if (bCountdown) CountT = 2.4; }
+void ADriftCar::Countdown() { if (drift::Sound* A = Snd()) A->Active(true); WrongT = OffHint = 0; bWasBack = bWasOff = false; Events.Reset(); Say(TEXT("reset"), FString()); LastCount = 0; if (bCountdown) CountT = 2.4; }
 void ADriftCar::Rules(double Dt)
 {
 	const Simulation& M = Run->sim; const Car& C = M.car; const bool bBack = Run->back.On(); if (bBack && !bWasBack) { Say(TEXT("toast"), TEXT("POWRÓT NA DROGĘ")); WrongT = 0; } bWasBack = bBack; if (bBack) return;
-	if (M.off) { if (!bWasOff) { bWasOff = true; OffHint = 0; WrongT = 0; } if ((OffHint -= Dt) <= 0) { OffHint = 5; Say(TEXT("toast"), TEXT("POZA TRASĄ \u2014 R: POWRÓT NA DROGĘ")); } return; } bWasOff = false;
-	if (Cpi < Cps.Num() && M.s > Cps[Cpi]) { Splits.Add(Run->time); if (BestSplits.IsValidIndex(Cpi)) Say(TEXT("delta"), FString(), Run->time - BestSplits[Cpi]); Cpi++; if (drift::Sound* A = Snd()) A->Ui("ok"); { const int32 Ms = FMath::FloorToInt32(Run->time * 1000); Say(TEXT("toast"), UDriftMenu::T(TEXT("PUNKT KONTROLNY {0}")).Replace(TEXT("{0}"), *FString::FromInt(Cpi)) + (Run->mode == Mode::Time ? FString::Printf(TEXT("  %02d:%02d.%03d"), Ms / 60000, Ms / 1000 % 60, Ms % 1000) : FString())); } }
+	if (M.off) { if (!bWasOff) { bWasOff = true; OffHint = 0; WrongT = 0; } if ((OffHint -= Dt) <= 0) { OffHint = 5; const bool bPad = bMenu ? UDriftMenu::bPad : Run->hasAnalog; const FString Key = bPad ? TEXT("POZA TRASĄ \u2014 X / \u25A1: POWRÓT NA DROGĘ") : TEXT("POZA TRASĄ \u2014 R: POWRÓT NA DROGĘ"); FString Msg = UDriftMenu::T(Key); if (bPad && Msg == Key) Msg = UDriftMenu::T(TEXT("POZA TRASĄ \u2014 R: POWRÓT NA DROGĘ")).Replace(TEXT("\u2014 R"), TEXT("\u2014 X / \u25A1")); Say(TEXT("toast"), Msg); } return; } bWasOff = false;
 	if (Run->mode == Mode::Endless && Run->crashes != Crashes) { Crashes = Run->crashes; Say(TEXT("toast"), UDriftMenu::T(TEXT("USZKODZENIA {0}/3")).Replace(TEXT("{0}"), *FString::FromInt(FMath::Min(3, Crashes)))); }
 	const double Along = C.vx * std::sin(M.proj.h) + C.vz * std::cos(M.proj.h); WrongT = Along < -2 && C.gear > 0 ? WrongT + Dt : 0;
 }
+void ADriftCar::ShowCheckpoint(int32 Index, double Time)
+{
+	if (BestSplits.IsValidIndex(Index)) Say(TEXT("delta"), FString(), Time - BestSplits[Index]);
+	if (drift::Sound* A = Snd()) A->Ui("ok");
+	FString Message = UDriftMenu::T(TEXT("PUNKT KONTROLNY {0}")).Replace(TEXT("{0}"), *FString::FromInt(Index + 1));
+	if (Run->mode == Mode::Time)
+	{
+		const int32 Ms = FMath::FloorToInt32(Time * 1000);
+		Message += FString::Printf(TEXT("  %02d:%02d.%03d"), Ms / 60000, Ms / 1000 % 60, Ms % 1000);
+	}
+	Say(TEXT("toast"), Message);
+}
 void ADriftCar::Finish()
 {
-	const double Score = Run->score.total; const bool bTimed = Run->mode == Mode::Time || Run->mode == Mode::Race, bNew = (bTimed ? !Run->failed && (BestTime <= 0 || Run->time < BestTime) : Score > Best) && !Run->auto_; if (!bMenu) if (drift::Sound* A = Snd()) A->Ui("bank"); UE_LOG(LogDrift, Display, TEXT("Meta: wynik %.0f, czas %.3f s, rekord %.0f"), Score, Run->time, Best); for (const auto& V : Field) UE_LOG(LogDrift, Display, TEXT("Rywal %s: s=%.0f, czas %.2f"), UTF8_TO_TCHAR(V->name.c_str()), V->sim.s, V->time); if (bMenu || !bNew) return; Best = Score; BestTime = Run->time; BestSplits = Splits;
+	const double Score = Run->score.total;
+	const bool bTimed = Run->mode == Mode::Time || Run->mode == Mode::Race;
+	const bool bNew = bTimed ? !Run->failed && (BestTime <= 0 || Run->time < BestTime) : Score > Best;
+	if (!bMenu) if (drift::Sound* A = Snd()) A->Ui("bank");
+	UE_LOG(LogDrift, Display, TEXT("Meta: wynik %.0f, czas %.3f s, rekord %.0f"), Score, Run->time, Best);
+	for (const auto& V : Field) UE_LOG(LogDrift, Display, TEXT("Rywal %s: s=%.0f, czas %.2f"), UTF8_TO_TCHAR(V->name.c_str()), V->sim.s, V->time);
+	const auto RecordSplits = [this]
+	{
+		BestSplits.Reset();
+		for (double Split : Run->Splits()) BestSplits.Add(Split);
+	};
+	if (bMenu)
+	{
+		if (bNew)
+		{
+			Best = std::round(Score);
+			BestTime = Run->time;
+			RecordSplits();
+		}
+		if (UDriftMenu* M = UDriftMenu::Get(this)) M->CommitResult(ResultJson(!Run->failed));
+		return;
+	}
+	if (!bNew || Run->auto_) return;
+	Best = Score; BestTime = Run->time; RecordSplits();
 	const FString F = FPaths::ProjectSavedDir() / TEXT("rekordy.json"); FString J; TSharedPtr<FJsonObject> O; if (!FFileHelper::LoadFileToString(J, *F) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(J), O) || !O) O = MakeShared<FJsonObject>(); const TSharedRef<FJsonObject> Q = MakeShared<FJsonObject>(); Q->SetNumberField(TEXT("score"), Score); Q->SetNumberField(TEXT("time"), Run->time); Q->SetStringField(TEXT("car"), CarId); Q->SetNumberField(TEXT("level"), Run->sim.car.level);
-	TArray<TSharedPtr<FJsonValue>> A; for (double V : Splits) A.Add(MakeShared<FJsonValueNumber>(V)); Q->SetArrayField(TEXT("splits"), A); O->SetObjectField(TrackId + TEXT(":") + Order.Mode, Q); J.Reset(); FJsonSerializer::Serialize(O.ToSharedRef(), TJsonWriterFactory<>::Create(&J)); FFileHelper::SaveStringToFile(J, *F, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	TArray<TSharedPtr<FJsonValue>> A; for (double V : Run->Splits()) A.Add(MakeShared<FJsonValueNumber>(V)); Q->SetArrayField(TEXT("splits"), A); O->SetObjectField(TrackId + TEXT(":") + Order.Mode, Q); J.Reset(); FJsonSerializer::Serialize(O.ToSharedRef(), TJsonWriterFactory<>::Create(&J)); FFileHelper::SaveStringToFile(J, *F, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
 FHudState ADriftCar::Hud() const
 {

@@ -2,9 +2,28 @@
 import { UI, MODES } from '@game/ui/ui.js'; import { T, localize } from '@game/i18n/index.js'; import { fmtInt } from '@game/core/util.js';
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
 /** Numer wydania w menu głównym; ten sam jest w ProjectVersion w Config/DefaultGame.ini. */
-const WERSJA = '0.5.1 beta';
+const WERSJA = '0.5.2 beta';
 export class Screens extends UI {
-  r_main(s) { super.r_main(s); s.querySelector('.foot')?.append(el(`<span>${WERSJA}</span>`)); }
+  r_main(s) {
+    super.r_main(s);
+    this.syncFoot(s);
+    const foot = s.querySelector('.foot');
+    foot?.append(el(`<span>${WERSJA}</span>`));
+    const { profileWarning, profilePath } = this.app.scr;
+    if (foot && profileWarning) {
+      const notice = el('<div class="profile-warning" role="alert"></div>');
+      notice.textContent = T(profileWarning);
+      if (profilePath) {
+        const path = el('<small dir="ltr"></small>');
+        path.textContent = profilePath;
+        notice.append(path);
+      }
+      foot.before(notice);
+    }
+  }
+  /** Podpowiedzi klawiszy/przycisków w stopce menu głównego dopasowane do ostatniego wejścia. */
+  setPad(on) { if (this.pad === !!on) return; this.pad = !!on; if (this.cur === 'main' && this.screens?.main) this.syncFoot(this.screens.main); }
+  syncFoot(s) { const B = s?.querySelectorAll('.foot span > b'); if (!B || B.length < 3) return; const K = this.pad ? ['D-Pad', 'A / ✕', 'B / ○'] : ['↑ ↓', 'Enter', 'Esc']; for (let i = 0; i < 3; i++) B[i].textContent = K[i]; }
   setLang(l) { super.setLang(l); this.app.sendStrings?.(); }
   /** Śledzenie ścieżek liczy każdy piksel, więc w pełnej rozdzielczości (DLAA) jest za wolne. Razem z nim włącza się wtedy DLSS Jakość, a po wyłączeniu wraca DLAA; pozostałych trybów nic nie zmienia. */
   act(a, v) {
@@ -34,5 +53,19 @@ export class Screens extends UI {
   /** Trasa bez końca losuje typ mapy i drogę przy starcie, a nie powstaje w trakcie jazdy. */
   r_tracks(s) { super.r_tracks(s); if ((this.app.save.mode || 'attack') !== 'endless') return; const p = s.querySelector('.body p.sub'); if (p) p.textContent = T(MODES.endless[1]) + ' ' + T('Typ mapy i droga są losowane przy każdym starcie, wybór trasy nie ma tu znaczenia.'); }
   r_about(s) { super.r_about(s); const R = s.querySelectorAll('td'); for (let i = 0; i < R.length; i += 2) { const k = R[i].textContent; if (k === 'Silnik grafiki') R[i + 1].textContent = 'Unreal Engine 5.8, Epic Games'; if (k === 'Okno aplikacji') R[i + 1].textContent = 'Chromium Embedded Framework, BSD'; } const p = [...s.querySelectorAll('p.sub')].pop(); p?.before(el('<p class="sub" style="max-width:none">Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere. Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.</p>')); }
-  r_result(s) { super.r_result(s); const w = this.app.result.rewards; if (w.clean) s.querySelector('.g')?.append(el(`<div><b class="cr">+${fmtInt(w.clean)} CR</b><span>${w.cleanFull ? T('Jazda bez wypadków') : T('Ostrożna jazda')}</span></div>`)); localize(s); }
+  r_result(s) {
+    super.r_result(s);
+    const w = this.app.result.rewards;
+    if (w.clean) s.querySelector('.g')?.append(el(`<div><b class="cr">+${fmtInt(w.clean)} CR</b><span>${w.cleanFull ? T('Jazda bez wypadków') : T('Ostrożna jazda')}</span></div>`));
+    const notice = el('<div class="profile-warning" role="alert" hidden></div>');
+    s.querySelector('.res > .row:last-child')?.before(notice);
+    this.updateResultSaveWarning(s);
+    localize(s);
+  }
+  updateResultSaveWarning(s = this.screens.result) {
+    const notice = s.querySelector('.profile-warning');
+    if (!notice) return;
+    notice.hidden = !this.app.result?.saveFailed;
+    notice.textContent = notice.hidden ? '' : T('Nie udało się zapisać profilu.');
+  }
 }

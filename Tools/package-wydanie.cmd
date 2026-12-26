@@ -6,4 +6,4 @@ call "%UE%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=%cd%\Drift
 copy /y Web\LICENCJE.txt Build\Wydanie\Windows\ >nul
 python -I Tools\bez-nazwy.py Build\Wydanie\Windows\DriftApex\Binaries\Win64\DriftApex.exe || exit /b 1
 python -I Tools\bez-nazwy.py Build\Wydanie\Windows\DriftApex.exe || exit /b 1
-rem potem: python -I Tools\czesci.py Build\Wydanie\Windows Build\Czesci DRIFT-APEX-0.5.1-beta
+rem potem: python -I Tools\czesci.py Build\Wydanie\Windows Build\Czesci DRIFT-APEX-0.5.2-beta

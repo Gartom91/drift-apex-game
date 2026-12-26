@@ -22,7 +22,9 @@ Polecenia uruchamia się z głównego folderu projektu. Ścieżki do silnika i d
 - Shadery na zapas: `bash Tools/skompiluj.sh "<światy>" "M_*"`.
 - Wersja bez edytora: `Tools\package.cmd`, potem `Build\Gra\Windows\DriftApex.exe`
 
-Zapis gry: `Saved\profil.json`.
+Od 0.5.2 gra trzyma wspólny profil wydań w `%LOCALAPPDATA%\DriftApex\Saved\profil.json`. Jeśli go nie ma, gra najpierw sprawdza poprzednie ścieżki zapisu bieżącej instalacji. Potem sprawdza foldery `DRIFT-APEX-*-beta` obok folderu bieżącej paczki, od najwyższego niższego numeru wydania. Kopiuje pierwszy poprawny plik `DriftApex\Saved\profil.json` i zachowuje oryginał. Istniejący profil w `%LOCALAPPDATA%` ma pierwszeństwo. Jeśli gra nie może go odczytać, zachowuje plik, blokuje zapis i pokazuje komunikat w menu głównym.
+
+Próby uruchomione z `-DriftMenu` bez `-UserDir` zapisują osobny plik `Saved\MenuTrials\<identyfikator>\proba.json` dla każdego uruchomienia. Aby zachować ten sam profil między próbami, wskaż ich własny katalog przez `-UserDir=<katalog>` i dodaj `-DriftKeep`. Wtedy gra odczytuje `<katalog>\Saved\proba.json`.
 
 Część skryptów zakłada, że projekt leży w `C:\UE5\DriftApex`.
 

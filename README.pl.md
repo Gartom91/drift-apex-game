@@ -16,17 +16,23 @@ Darmowa gra o drifcie na Windows, zbudowana na Unreal Engine 5.8. Własna fizyka
 
 ## Pobieranie
 
-**[DRIFT // APEX 0.5.1 beta](https://github.com/Gartom91/drift-apex-game/releases/latest)**, za darmo, na 64-bitowy Windows 10 i 11.
+**[DRIFT // APEX 0.5.2 beta](https://github.com/Gartom91/drift-apex-game/releases/latest)**, za darmo, na 64-bitowy Windows 10 i 11.
 
 Gra to ok. 11,8 GB do pobrania i 13 GB na dysku, dlatego jest podzielona na siedem plików ZIP.
 
 1. Pobierz wszystkie siedem części.
-2. Rozpakuj każdą do tego samego folderu. W każdym pliku ZIP jest ten sam folder `DRIFT-APEX-0.5.1-beta`, a Windows połączy ich zawartość.
+2. Rozpakuj każdą do tego samego folderu. W każdym pliku ZIP jest ten sam folder `DRIFT-APEX-0.5.2-beta`, a Windows połączy ich zawartość.
 3. Uruchom `DriftApex.exe`.
 
 Nie ma instalatora. Program nie jest podpisany, więc Windows może pokazać ostrzeżenie przy pierwszym uruchomieniu. Gra przygotowuje shadery dla karty graficznej, dlatego pierwszy start trwa na komputerze testowym ok. minuty, a na wolniejszych procesorach dłużej. Pierwsze wczytanie każdej trasy też jest wolniejsze niż następne.
 
 **To wersja beta.** Była sprawdzana na jednym komputerze: GeForce RTX 5070 Laptop (8 GB), 64 GB pamięci, Windows 11. Na innych kartach nie była testowana. Znane braki opisuje [docs/port-ue5.md](docs/port-ue5.md).
+
+### Przenoszenie profilu do 0.5.2
+
+Przy aktualizacji do 0.5.2 rozpakuj nowy folder obok `DRIFT-APEX-0.5.1-beta`. Przy pierwszym uruchomieniu gra kopiuje pierwszy poprawny plik `DriftApex\Saved\profil.json`. Sprawdza bieżącą instalację, a potem sąsiednie foldery starszych bet od najwyższego numeru wersji. Oryginał zostaje w swoim folderze. Jeśli plik `%LOCALAPPDATA%\DriftApex\Saved\profil.json` już istnieje, ma pierwszeństwo.
+
+Jeśli rozpakujesz 0.5.2 w innym miejscu, przed pierwszym uruchomieniem możesz skopiować starą wersję pliku `DriftApex\Saved\profil.json` do `%LOCALAPPDATA%\DriftApex\Saved\`, o ile folder docelowy nie zawiera jeszcze profilu.
 
 ## Trasy
 

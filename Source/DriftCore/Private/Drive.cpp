@@ -29,7 +29,7 @@ double Comeback::Black() const { return !On() ? 0 : t < OUT_T ? smooth(0, OUT_T,
 void PutBack(Simulation& sim, KeySteer& keys, Input& in, Damage* dmg, double d) { const double at = clampd((sim.off ? sim.offS : sim.s) - 4, 6, (sim.path.finishS ? sim.path.finishS : 1e9) - 6); if (dmg) dmg->PatchUp(); keys.v = 0; in.steer = 0; sim.Place(at, 0, d); sim.Update(0, in); }
 // ── punktacja ──
 void Scoring::Reset(double s) { total = best = longest = bestAngle = angle = 0; hiT = 0; stats.clear(); front = s; trans = offT = hold = 0; spun = false; cool.clear(); lastBreak.clear(); Clear(); for (Zone& z : zones) z.hit = false; }
-void Scoring::Clear() { chain = 0; mult = 1; multF = gapT = driftT = driftD = dir = peak = hold = 0; insane = false; longN = 0; active = false; }
+void Scoring::Clear() { chain = 0; mult = 1; multF = gapT = driftT = driftD = dir = peak = hold = 0; insane = groundBreak = false; longN = 0; active = false; }
 void Scoring::Award(const std::string& n, double pts) { double& c = cool[n]; if (c > 0) return; c = n == "WALL KISS" ? 1.2 : 2.5; chain += pts; stats[n]++; if (onEvent) onEvent("bonus", n, pts); }
 void Scoring::Bank() { if (chain >= 1) { const double v = jsRound(chain * mult); total += v; best = std::max(best, v); if (onEvent) onEvent("bank", "", v); } Clear(); }
 void Scoring::Fail(const std::string& why) { if (chain > 0 && onEvent) onEvent("fail", why, jsRound(chain * mult)); lastBreak = why; Clear(); }
@@ -42,9 +42,16 @@ void Scoring::Update(double dt, Simulation& sim) {
 	// wersja UE: znos w c.beta kończy się na 90°, więc obrót poznaje się po aucie jadącym drogą tyłem do przodu albo stojącym tyłem do trasy; do wyprostowania auta nic się nie liczy
 	if (c.body.on) { if ((c.speed > 3 && along > 0 && std::atan2(std::fabs(c.vl), c.vf) > 100 * kDeg) || (chain > 0 && std::cos(c.yaw - p.h) < -0.5)) { Fail("OBRÓT"); spun = true; } else if (spun && c.vf > 3 && ang < minA) spun = false; }
 	offT = out >= 4 ? offT + dt : 0; if (offT > 0.35) Fail("POZA TRASĄ");
-	const bool ok = c.speed > 25 / 3.6 && ang > minA && ang < 95 * kDeg && c.vf > 0 && along > 3 && offT == 0 && !(c.daze > 0) /* obrót po zderzeniu to nie drift */ && !spun; hold = ok ? hold + dt : 0;
+	const bool contact = !sim.air && (!c.body.on || c.body.wheels > 0);
+	const bool ok = contact && c.speed > 25 / 3.6 && ang > minA && ang < 95 * kDeg && c.vf > 0 && along > 3 && offT == 0 && !(c.daze > 0) /* obrót po zderzeniu to nie drift */ && !spun;
+	hold = ok ? hold + dt : 0;
+	if (contact && !ok) groundBreak = true;
 	if (ok && hold > 0.12) {
-		const double d = sgn(c.beta); if (!active) { active = true; if (gapT > 0) AddMult(0.35); } if (dir != 0 && d != dir) { if (driftT > 0.6 && trans < 1.6) Award("CLEAN TRANSITION", 350); AddMult(0.5); peak = 0; } dir = d; trans = 0; gapT = 0; driftT += dt;
+		// Sama utrata kontaktu nie jest ponownym zainicjowaniem driftu.
+		if (!active && groundBreak && gapT > 0) AddMult(0.35);
+		active = true;
+		groundBreak = false;
+		const double d = sgn(c.beta); if (dir != 0 && d != dir) { if (driftT > 0.6 && trans < 1.6) Award("CLEAN TRANSITION", 350); AddMult(0.5); peak = 0; } dir = d; trans = 0; gapT = 0; driftT += dt;
 		if (fresh > 0) { const double af = ang < optA ? mix(0.35, 1, smooth(minA, optA, ang)) : mix(1, 0.55, smooth(optB, 80 * kDeg, ang)), vf = 0.5 + c.speed / 18, near = std::min(sim.clearL, sim.clearR), nf = 1 + 0.7 * smooth(1.6, 0.25, near), prec = out ? 0.55 : 1; chain += 11 * fresh * af * vf * nf * prec; driftD += fresh; AddMult(fresh * 0.0105 * af);
 			if (near < 0.5 && near > 0.02 && c.speed > 10) Award("NEAR MISS", 250); for (Zone& z : zones) if (!z.hit && sim.s > z.s0 && sim.s < z.s1 && p.d * z.side > p.hw - 3.4) { z.hit = true; Award("PERFECT DRIFT", 800); AddMult(0.5); } }
 		if (ang > peak) peak = ang; if (ang > 52 * kDeg && ang < 85 * kDeg) { hiT += dt; if (hiT > 0.55) { hiT = -2; Award("HIGH ANGLE", 400); } } else hiT = 0; bestAngle = std::max(bestAngle, ang); longest = std::max(longest, driftT);
@@ -54,8 +61,8 @@ void Scoring::Update(double dt, Simulation& sim) {
 }
 // ── przejazd ──
 Run::Run(const Track& t, World* w, const CarSpec& c, const Tune& tune, int level, int assist, double mu) : sim(t, c, tune, assist, mu), bot(sim), wounds(c, Levels()[level].hurt), dmg(wounds.dmg) { sim.world = w; sim.car.level = level; from = t.startS; score.Reset(from); }
-void Run::Respawn() { if (back.Start()) score.Fail("RESET"); }
-void Run::Restart() { if (sim.world) sim.world->Mend(); if (sim.side) sim.side->Mend(); wounds.Mend(); mends++; crashes = bumps = laps = 0; hopT = -1; before = hops = 0; done = failed = false; keys.v = 0; in = Input(); back.Clear(); sim.tears.clear(); sim.Place(from); score.Reset(from); time = 0; returns = n = 0; wasOff = finished = false; fresh.clear(); }
+void Run::Respawn() { if (!finished && !done && back.Start()) score.Fail("RESET"); }
+void Run::Restart() { if (sim.world) sim.world->Mend(); if (sim.side) sim.side->Mend(); wounds.Mend(); mends++; crashes = bumps = laps = 0; hopT = -1; before = hops = 0; done = failed = false; keys.v = keyThrottle = keyBrake = 0; in = Input(); back.Clear(); sim.tears.clear(); sim.Place(from); score.Reset(from); time = 0; returns = 0; n = 0; wasOff = finished = false; fresh.clear(); splits.clear(); }
 void Wounds::Mend() { dmg.Reset(); wrecks.clear(); scuffs.clear(); scuffT = -1; }
 void Wounds::Wreck(const Car& c, const Hit& h, double sg, double time) {
 	const double sn = std::sin(c.yaw), cs = std::cos(c.yaw), dx = h.x - c.x, dz = h.z - c.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, nx = (h.nx * cs - h.nz * sn) * sg, nz = (h.nx * sn + h.nz * cs) * sg; if (h.own) { const HitResult r = h.roof ? dmg.Roof(h.v, h.px, h.pz) : dmg.Hit(h.v, h.px, h.pz, h.fx, h.fz); if (r.ok && !r.land && wrecks.size() < 32) wrecks.push_back(r); return; } const HitResult r = dmg.Hit(h.v * (h.soft ? 0.5 : 1), lx, lz, nx, nz, h.o && h.o->r && h.o->r < 0.7);
@@ -73,18 +80,32 @@ void Run::Around() {
 	if (hopT < 0 && !glide) { if (sim.s > p.loopS + (p.seam ? 200 : 0) && !back.On() && (!sim.off || sim.s > p.loopS + 200)) hopT = 0; return; } if (!glide) { const bool was = hopT >= 0.24; hopT += kDt; if (hopT > 0.65) hopT = -1; if (was || hopT < 0.24) return; }
 	const double from = sim.s, to = p.loopTo + clampd(from - p.loopS, 0, glide ? 220 : 12); if (glide) { const Proj a = p.At(p.loopS), b = p.At(p.loopTo); shift = V3{b.cx - a.cx, b.cy - a.cy, b.cz - a.cz}; } if (sim.world) sim.world->Mend(); if (sim.side) sim.side->Mend(); if (sim.off || sim.air) sim.Place(to, std::min(sim.car.speed, 14.0)); else sim.Hop(to); before += from - to; score.front = to; for (Zone& z : score.zones) z.hit = false; wasOff = false; hops++;
 }
+void Run::Checkpoints() {
+	const Track& path = sim.path;
+	const double length = path.finishS - path.startS;
+	if (mode == Mode::Free || length <= 0 || sim.off || back.On()) return;
+
+	constexpr int count = 4;
+	while (splits.size() < count && sim.s > path.startS + length * (splits.size() + 1) / (count + 1))
+		splits.push_back(time);
+}
 void Run::Step() {
-	sim.car.dmg = hurt ? &dmg : nullptr; const int tick = n++; if (!done) time += kDt; if (done && back.On()) back.Clear();
+	sim.car.dmg = hurt ? &dmg : nullptr;
+	const uint64_t tick = n++;
+	const bool stopped = finished || done;
+	if (!stopped) time = RaceTime();
+	else if (back.On()) back.Clear();
 	if (back.Update(kDt) == Comeback::Event::Move) { { const double at = clampd((sim.off ? sim.offS : sim.s) - 4, 6, (sim.path.finishS ? sim.path.finishS : 1e9) - 6); PutBack(sim, keys, in, hurt ? &dmg : nullptr, lane ? lane(at, sim.path.At(at).hw) : 0); } returns++; }
 	if (back.Frozen()) { if (auto_) { bot.Update(kDt); bot.held = 0; } return; }
 	if (auto_) in = bot.Update(kDt); else in.steer = hasAnalog ? (keys.v += clampd(analog - keys.v, -9 * kDt, 9 * kDt)) : keys.Update(dir, sim.car.speed, kDt * (sim.car.body.on ? FEEL.keys : 1));
-	if (done) { in.throttle = in.handbrake = 0; in.brake = sim.car.speed > 1 ? 0.55 : 0; if (auto_) bot.input = in; }
+	if (stopped) { in.throttle = in.handbrake = 0; in.brake = sim.car.speed > 1 ? 0.55 : 0; if (auto_) bot.input = in; }
 	if (back.On()) { in.throttle = in.brake = in.handbrake = 0; if (auto_) bot.input = in; }
-	sim.Step(in); if (!sim.off && !back.On() && !done) score.Update(kDt, sim); if (sim.off && !wasOff && !done) score.Fail("POZA TRASĄ"); wasOff = sim.off;
-	if (tick % 4 == 3) { for (const Hit& h : sim.hits) { if (!h.car) Wreck(h); if (!done) Count(h.v); if (fresh.size() < 64) fresh.push_back(h); } sim.hits.clear(); }
-	if (hurt) dmg.Update(kDt, sim.car.throttle, sim.car.speed); if (done) return; if (auto_ && sim.off && sim.offT > 2.5) Respawn(); if (auto_ && sim.car.body.on) { wedged = sim.car.speed < 1.5 ? wedged + kDt : std::max(0.0, wedged - kDt * 2); if (wedged > 6 && !back.On()) { wedged = 0; Respawn(); } } /* zaklinowany między zaporami */ if (sim.lying > 1.8 && !back.On()) Respawn(); /* auto leży na boku albo dachu */ if (sim.off && tick % 60 == 0 && !back.On()) { const Proj& p = sim.proj; if (hyp(sim.car.x - p.cx, sim.car.z - p.cz) - p.hw > 75) Respawn(); }
+	sim.Step(in); if (!sim.off && !back.On() && !stopped) score.Update(kDt, sim); if (sim.off && !wasOff && !stopped) score.Fail("POZA TRASĄ"); wasOff = sim.off;
+	if (tick % 4 == 3) { for (const Hit& h : sim.hits) { if (!h.car) Wreck(h); if (!stopped) Count(h.v); if (fresh.size() < 64) fresh.push_back(h); } sim.hits.clear(); }
+	if (hurt) dmg.Update(kDt, sim.car.throttle, sim.car.speed); if (stopped) return; if (auto_ && sim.off && sim.offT > 2.5) Respawn(); if (auto_ && sim.car.body.on) { wedged = sim.car.speed < 1.5 ? wedged + kDt : std::max(0.0, wedged - kDt * 2); if (wedged > 6 && !back.On()) { wedged = 0; Respawn(); } } /* zaklinowany między zaporami */ if (sim.lying > 1.8 && !back.On()) Respawn(); /* auto leży na boku albo dachu */ if (sim.off && tick % 60 == 0 && !back.On()) { const Proj& p = sim.proj; if (hyp(sim.car.x - p.cx, sim.car.z - p.cz) - p.hw > 75) Respawn(); }
+	Checkpoints();
 	if (sim.path.loopS) Around();
 	if (mode == Mode::Endless && crashes >= 3) { score.Bank(); finished = failed = true; return; }
-	if (sim.path.finishS && sim.s >= sim.path.finishS && !finished) { score.Bank(); if (mode == Mode::Free) Lap(); else finished = true; }
+	if (sim.path.finishS && sim.s >= sim.path.finishS) { score.Bank(); if (mode == Mode::Free) Lap(); else finished = true; }
 }
 }

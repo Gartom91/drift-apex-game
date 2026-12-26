@@ -5,7 +5,7 @@ class FJsonObject; namespace drift { class Route; }
 class DRIFTAPEX_API FDaxFile
 {
 public:
-	bool Load(const FString& File);
+	bool Load(const FString& File, bool bTrack = false);
 	TSharedPtr<FJsonObject> Head;
 	/** Trasa bez końca: rozstawia siatki, rośliny i lampy banku odcinków według ułożonej drogi. Nazwa siatki dostaje dopisek „@numer miejsca”, a pole w wskazuje położenia z banku (x, y). */
 	void Relay(const drift::Route& R);

@@ -29,7 +29,7 @@ namespace Dax {
 static Texture2D tNoise;
 static float uTime; static const float uWet = DAX_WET; static const float2 uFr = float2(0, 0); static const float3 uSun = DAX_SUN;
 static float3 vWPos, vNormal, vViewPosition, cameraPosition; static float2 gl_FragCoord; static float daxMask;
-static float4 diffuseColor; static float roughnessFactor, metalnessFactor; static float3 normal, totalEmissiveRadiance;
+static float4 diffuseColor; static float roughnessFactor, metalnessFactor, daxSpec = .5; static float3 normal, totalEmissiveRadiance;
 float glmod(float a, float b) { return a - b * floor(a / b); } float2 glmod(float2 a, float2 b) { return a - b * floor(a / b); } float3 glmod(float3 a, float3 b) { return a - b * floor(a / b); }
 // Obrazy w grze są odwrócone (v = 0 na dole), w silniku v = 0 jest na górze
 float4 TXG(Texture2D t, float2 p, float2 dx, float2 dy) {

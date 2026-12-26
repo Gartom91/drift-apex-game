@@ -11,6 +11,14 @@ float Px(float2 p) { float2 a, b; dXY(p, a, b);
 	 return max(length(a), length(b)); }
 /** Losowe przesunięcia kafla jak w oryginale (ut), ale z podanymi pochodnymi. */
 float4 Ut(Texture2D t, float2 p, float2 dx, float2 dy) { const float k = TXL(tNoise, p * .021, 0).r * 14, i = floor(k), w = smoothstep(.3, .7, k - i); const float2 a = sin(float2(3, 7) * i) * 3.1, b = sin(float2(3, 7) * (i + 1)) * 3.1; float4 A = 0, B = 0; if (w < 1) A = TXG(t, p + a, dx, dy); if (w > 0) B = TXG(t, p + b, dx, dy); return lerp(A, B, w); }
+/** Skan z losowym przesunięciem kafla: barwa z wysokością i normalna z chropowatością i zacienieniem naraz. Granica między kaflami idzie po kamykach i źdźbłach (wysokość w alfie), bo zwykłe mieszanie dwóch obrazów rozmywało co trzeci metr gruntu. */
+float Pick(float2 p, out float2 a, out float2 b) { const float k = TXL(tNoise, p * .021, 0).r * 14, i = floor(k); a = sin(float2(3, 7) * i) * 3.1; b = sin(float2(3, 7) * (i + 1)) * 3.1; return smoothstep(.34, .66, k - i); }
+float Seam(float w, float A, float B) { return w <= 0 || w >= 1 ? w : smoothstep(-.10, .10, (B - A) * .6 + (w - .5) * 1.5); }
+void Scan(Texture2D T, Texture2D Tn, float2 p, float2 dx, float2 dy, out float4 c, out float4 n) { float2 a, b; const float w = Pick(p, a, b); float4 A = 0, B = 0, An = 0, Bn = 0; if (w < 1) { A = TXG(T, p + a, dx, dy); An = TXG(Tn, p + a, dx, dy); } if (w > 0) { B = TXG(T, p + b, dx, dy); Bn = TXG(Tn, p + b, dx, dy); } const float s = Seam(w, A.a, B.a); c = lerp(A, B, s); n = lerp(An, Bn, s); }
+/** Sama wysokość tego samego skanu, z podanym poziomem ostrości. */
+float ScanL(Texture2D T, float2 p, float l) { float2 a, b; const float w = Pick(p, a, b); float A = 0, B = 0; if (w < 1) A = TXL(T, p + a, l).a; if (w > 0) B = TXL(T, p + b, l).a; return lerp(A, B, Seam(w, A, B)); }
+/** Kontrast obrazu względem jego średniej barwy: skany są prześwietlone równym światłem i bez tego ziarno ginie w ruchu i pod odszumianiem. */
+float3 Punch(float3 c, float3 av, float k) { const float3 w = float3(.25, .6, .15); return c * pow(max(dot(c, w), 1e-4) / max(dot(av, w), .002), k - 1); }
 /** Prawdziwa głębia z bliska: przesuwa punkt po powierzchni tak, jakby wysokość z tekstury (alfa) wystawała. depth w metrach, scale: okresy na metr. */
 float2 Relief(Texture2D t, float2 wp, float scale, float depth)
 {
@@ -61,3 +69,4 @@ void Plaster(Texture2D G, Texture2D W, float2 uv, inout float3 c, inout float2 n
 /** Farba na słupkach i przedmiotach: ziarno, ryski i odpryski z ostrym brzegiem. */
 void Coated(Texture2D G, Texture2D M, float2 g, float sd, float kd, inout float3 c, inout float h, inout float r) { const float fd = smoothstep(.005, .0012, Px(g)); if (fd <= 0) { DAX_SKIP(2, 0) return; } const float4 a = TX(G, g * 2 + sd), m = TX(M, g * 1.1 + sd * 3); c *= lerp(1, .80 + .40 * a.b, fd); if (kd > 5.5 && kd < 10) { c = lerp(c, c * .55 + .06, m.g * .55 * fd); const float ch = smoothstep(.70, .72, m.b) * fd; c = lerp(c, float3(.12, .075, .045) * (.5 + a.b), ch); r = lerp(r, .9, ch); h -= ch * .5; } h += (a.a - .5) * .22 * fd; }
 }
+#include "/DriftApex/Podloze.ush"

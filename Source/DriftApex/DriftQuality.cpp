@@ -31,6 +31,7 @@ namespace
 		{TEXT("r.Lumen.Reflections.DownsampleFactor"), {2, 2, Same, Same, Same}},
 		{TEXT("r.MegaLights.NumSamplesPerPixel"), {2, 2, Same, Same, Same}},
 		{TEXT("r.MaxAnisotropy"), {4, 8, Same, Same, Same}},
+		{TEXT("r.Streaming.MipBias"), {1, Same, Same, Same, Same}}, // skany nawierzchni mają do 8K; na LOW wystarcza połowa, a słabsze karty mają mniej pamięci
 		{TEXT("r.ViewDistanceScale"), {.55f, .75f, .9f, Same, 1.25f}},
 		{TEXT("r.SeparateTranslucencyScreenPercentage"), {33, 50, 50, Same, 75}},
 		{TEXT("r.VolumetricFog.GridPixelSize"), {16, 12, Same, Same, Same}},

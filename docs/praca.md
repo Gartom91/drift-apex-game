@@ -50,6 +50,7 @@ Część skryptów zakłada, że projekt leży w `C:\UE5\DriftApex`.
 | `Tools\import.cmd "<folder gry>"` | przenosi od nowa dane, tekstury, materiały i siatki z gry |
 | `node Tools/shaders.mjs [test]` | tłumaczy materiały gry na shadery silnika; `test` kompiluje wszystkie |
 | `bash Tools/mat-all.sh "" ""` | wczytuje materiały wszystkich tras |
+| `bash Tools/ue.sh tex -run=DriftImport -Only=tex -Track=<trasa> "-Tex=<nazwa>_*" "-Game=<folder gry>" -nullrhi` | wczytuje od nowa wybrane tekstury; skany 4K i 8K z Poly Haven leżą w `C:/UE5/Pobrane/PolyHaven` (inny folder: `-Hd=`), a które skany ma trasa, mówi tabela `GRUNT` w `Tools/shaders.mjs` |
 | `node Tools/menu.mjs "<folder gry>" "<folder z node_modules>"` | składa menu z ekranów gry i `Web/*.js` |
 | `bash Tools/cars.sh "<auta>"`, `bash Tools/kabina.sh` | nadwozia i wnętrza aut |
 | `bash Tools/trees.sh`, `grass.sh`, `rocks.sh` | drzewa, trawy, głazy (wymagają Blendera 5.3) |
@@ -73,6 +74,8 @@ Część skryptów zakłada, że projekt leży w `C:\UE5\DriftApex`.
 ## Na co uważać
 
 - Plików w `Shaders/Mat` nie zmienia się ręcznie, tworzy je `Tools/shaders.mjs`. Własne shadery leżą wprost w `Shaders`.
+- Zmianę materiału ogląda się najszybciej bez pakowania: `bash Tools/try.sh <nazwa> <metr trasy> "drift.Eye <s;bok;wysokość;s celu;bok celu;wysokość celu;kąt>|…" -DriftTrack=<trasa> -DriftPt`. Pierwsze uruchomienie po zmianie kompiluje shadery ok. 1–2 minut, a pełna paczka to 15–40 minut.
+- Zmiana w `Shaders/Dax.ush` kompiluje od nowa wszystkie materiały. Nawierzchnie mają własne pliki: `Podloze.ush`, `CoverGround.ush`, `CoverMud.ush`, `CoverSnow.ush`.
 - Po `-Only=trees` trzeba uruchomić `-Only=join`.
 - `r.RayTracing.Nanite.Mode 2` zawiesza kartę graficzną.
 - Pomiar FPS ma sens dopiero po skompilowaniu shaderów. Gra czeka na to na ekranie ładowania.

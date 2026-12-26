@@ -42,7 +42,7 @@ void FDriftGrade::Clear(UWorld* W, bool bTop)
 	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Drift/Materials/M_fade.M_fade"))) for (TActorIterator<APostProcessVolume> It(W); It; ++It) It->Settings.AddBlendable(M, bTop && !FDriftQuality::PathTracing() ? 1 : 0);
 	if (Veil.IsValid()) Veil->SetVectorParameterValue(TEXT("Mist"), FLinearColor(VeilIs.R * (bTop ? .3f : 1.f), VeilIs.G, 0, 0));
 }
-void FDriftGrade::Motion(FPostProcessSettings& P, double Speed) { P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = float(Blur * (1 + .7 * Speed)); P.bOverride_MotionBlurMax = true; P.MotionBlurMax = float(4 + 4 * Speed); }
+void FDriftGrade::Motion(FPostProcessSettings& P, double Speed) { P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = float(Blur * (.25 + 1.45 * Speed)); /* przy wolnej jeździe nawierzchnia ma być ostra: pełne rozmycie zacierało ją już przy 30 km/h */ P.bOverride_MotionBlurMax = true; P.MotionBlurMax = float(4 + 4 * Speed); }
 void FDriftGrade::Fringe(double V) { FringeNow = V; }
 void FDriftGrade::Sharpen(double V) { SharpNow = V; if (Live.IsValid()) Live->SetVectorParameterValue(TEXT("Look"), Look()); }
 void FDriftGrade::Focus(FPostProcessSettings& P, double Cm, double Stop)

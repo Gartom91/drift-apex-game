@@ -1,0 +1,23 @@
+// Nawierzchnie z prawdziwych skanów: asfalt, żwir, ściółka i trawa. Każda trasa ma własny zestaw (tabela GRUNT w Tools/shaders.mjs).
+#pragma once
+namespace Dax {
+/** Mieszanie warstw gruntu: 0 to pierwsza, 1 druga. Ta sama funkcja wybiera kolor i rzeźbę, inaczej wypukłości nie pasują do obrazu. Przy samej drodze zawsze pierwsza, bo taka sama kończy pobocze. */
+float KMix(float4 n0, float4 nf, float e, float fo, bool bFo) { return (bFo ? saturate(1 - fo * 1.25 + (nf.g - .5) * 1.1 + (n0.r - .5) * .7 + smoothstep(4, 1, e) * .25) : smoothstep(.40, .60, n0.r * .7 + nf.g * .35 - .02)) * smoothstep(.1, 2.6, e + (nf.r - .5) * 2.4); }
+float HMix(float a, float b, float k) { return smoothstep(-.12, .12, (b - a) * .8 + (k - .5) * 1.5); }
+/** Plamy żwiru w trawie, z poszarpanym brzegiem. */
+float Patch(float4 nz, float4 nf, float n, float sl) { return smoothstep(.54, .84, nf.r * .6 + nz.b * .5 + sl * .35 + (n - .5) * .34); }
+/** Połysk suchego, chropowatego gruntu. Szczeliny między ziarnami łapią światło, więc odbija dużo mniej niż gładka powierzchnia: bez tego niebo kładło na drodze jednolitą poświatę i zakrywało ziarno. Mokre i gładkie miejsca odbijają w pełni. */
+float Sheen(float ro, float cav) { return lerp(.5, lerp(.05, .17, saturate(cav)), smoothstep(.34, .74, ro)); }
+/** Jezdnia: ziarno kruszywa, płaty wykruszonej nawierzchni i 30-metrowe zdjęcie prawdziwej drogi (łaty, ślady opon, siatka spękań), ułożone wzdłuż trasy. crack: ile pęknięć ze skanu usunąć na młodszych odcinkach. */
+void Asph(Texture2D T, Texture2D Tn, Texture2D W, Texture2D Wn, Texture2D R, float tile, float3 tint, float crack, float2 wp, float d, float s, float hw, float4 nz, float4 nf, float4 m, float4 m2, out float4 a, out float3 as, out float h, out float ro, out float2 nr, out float cav)
+{
+	const float2 dx = DAX_PX.xz, dy = DAX_PY.xz; float4 n; Scan(T, Tn, wp / tile, dx / tile, dy / tile, a, n); const float3 av = AV(T); as = Punch(sq(a.rgb), av, 1.55); h = a.a; nr = dn(n) * 1.1; ro = .90 + (n.b - .8) * .5; cav = n.a;
+	{ // z kilku metrów drobne ziarno zlewa się w jednolitą szarość, więc stopniowo wchodzi ten sam skan w większej skali
+		const float far = smoothstep(2., 9., length(cameraPosition - vWPos)) * .85; if (far > .01) as *= lerp(1, clamp(Punch(sq(TXG(T, wp.yx / (tile * 3.1) + .37, dx.yx / (tile * 3.1), dy.yx / (tile * 3.1)).rgb), av, 1.7) / max(av, .01), .3, 2.6), far); }
+	const float ck = smoothstep(.34, .14, a.a) * crack * (1 - smoothstep(.44, .60, nz.b)); as = lerp(as, av * (.75 + .5 * nf.b), ck); nr *= 1 - ck; h = lerp(h, .55, ck); cav = lerp(cav, .9, ck);
+	{ const float k0 = m.b * step(abs(d), hw - .5); float4 w = .5, wn = float4(.5, .5, .8, 1); if (k0 > .01) Scan(W, Wn, wp * .5, dx * .5, dy * .5, w, wn); const float k = HMix(a.a, w.a, k0 * .9); as = lerp(as, Punch(sq(w.rgb), AV(W), 1.2) / max(AV(W), .01) * av * .78, k * .85); h = lerp(h, w.a, k); nr = lerp(nr, dn(wn), k); ro = lerp(ro, .84 + (wn.b - .8) * .4, k); cav = lerp(cav, wn.a, k); }
+	as *= tint * lerp(.42, 1.06, cav);
+	{ const float2 u = float2(s, d) / 30; float2 ux, uy; dXY(u, ux, uy); const float2 ug = (n.xy - .5) * .006; /* brzegi plam idą po ziarnach, a nie po pikselach zdjęcia */ const float q = s / 53, i = floor(q); const float3 e = lerp(TXG(R, u + ug + float2(dh(i + .5), dh(i + 3)), ux, uy).rgb, TXG(R, u + ug + float2(dh(i + 1.5), dh(i + 4)), ux, uy).rgb, smoothstep(.86, 1, q - i)), r = Punch(sq(e), AV(R), 1.35) / max(AV(R), .01); as *= lerp(1, clamp(r, .25, 2.2), .72); }
+	as *= .76 + .48 * m2.r; as = lerp(as, as * float3(1.1, 1.0, .88) * 1.12, smoothstep(.45, .7, m.r) * .6); ro += .04 * (m2.g - .5);
+}
+}

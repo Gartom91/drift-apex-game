@@ -33,6 +33,7 @@ private:
 	void PageLoading();
 	void ApplySettingsNow();
 	void TickRenderChange();
+	bool RenderSlow() const;
 	void EndRenderChange();
 	void FinishRenderChange();
 	void AbortRenderChange(const TCHAR* Stage);

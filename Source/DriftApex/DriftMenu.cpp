@@ -36,6 +36,10 @@
 #include "DriftSplash.h"
 #include "RenderingThread.h"
 #include "RenderGraphBuilder.h"
+#include "RenderGraphUtils.h"
+#include "GlobalShader.h"
+#include "RendererInterface.h"
+#include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
 #include "SceneViewExtension.h"
 #include "Widgets/Layout/SBorder.h"
@@ -81,22 +85,79 @@ private:
 	TAtomic<bool> bSubmitted{false};
 };
 
+/** Ostatni obraz starego trybu, rysowany pod menu, aż nowy tryb będzie gotowy. Bez niego widać by było rozgrzewkę z innych kamer. */
+class FDriftStill final : public ICustomSlateElement
+{
+public:
+	virtual ~FDriftStill() override
+	{
+		ENQUEUE_RENDER_COMMAND(DriftDropStill)([Old = MoveTemp(Picture)](FRHICommandListImmediate&) mutable { Old.SafeRelease(); });
+	}
+
+	void Grab(FRDGBuilder& Graph, FSceneViewFamily& Family)
+	{
+		if (bGrabbed) return;
+		const FRDGTextureRef From = Family.RenderTarget->GetRenderTargetTexture(Graph);
+		if (!From) return;
+		const FRDGTextureRef To = Graph.CreateTexture(FRDGTextureDesc::Create2D(From->Desc.Extent, From->Desc.Format,
+			FClearValueBinding::None, TexCreate_ShaderResource | TexCreate_RenderTargetable), TEXT("Drift.Still"));
+		AddCopyTexturePass(Graph, From, To);
+		Graph.QueueTextureExtraction(To, &Picture);
+		bGrabbed = true;
+	}
+
+	virtual void Draw_RenderThread(FRDGBuilder& Graph, const FDrawPassInputs& Inputs) override
+	{
+		if (!Inputs.OutputTexture) return;
+		// Scena tej klatki bywa narysowana wcześniej, niż zaczęła się zmiana. Wtedy na ekranie jest jeszcze stary tryb i wystarczy poczekać na następną.
+		if (!Picture && ++Waited < 8) return;
+		const FRDGTextureRef From = Picture ? Graph.RegisterExternalTexture(Picture) : nullptr;
+		if (!From || From->Desc.Extent != Inputs.OutputTexture->Desc.Extent)
+			AddClearRenderTargetPass(Graph, Inputs.OutputTexture, FLinearColor(.012f, .016f, .022f));
+		else if (From->Desc.Format == Inputs.OutputTexture->Desc.Format)
+			AddCopyTexturePass(Graph, From, Inputs.OutputTexture);
+		else
+			AddDrawTexturePass(Graph, GetGlobalShaderMap(GMaxRHIFeatureLevel), From, Inputs.OutputTexture, FRDGDrawTextureInfo());
+		bDrawn = true;
+	}
+
+	bool Drawn() const { return bDrawn; }
+
+private:
+	TRefCountPtr<IPooledRenderTarget> Picture;
+	int32 Waited = 0;
+	bool bGrabbed = false, bDrawn = false;
+};
+
 // The cover and the new scene frame each have their own GPU completion signal.
 class FDriftRenderChange final : public FSceneViewExtensionBase
 {
 public:
 	FDriftRenderChange(const FAutoRegister& Register, const FRenderTarget* InTarget, const SWindow* InWindow)
 		: FSceneViewExtensionBase(Register), Target(InTarget), Window(InWindow),
-		  CoverFence(TEXT("Drift render cover")) {}
+		  CoverFence(TEXT("Drift render cover")), Still(MakeShared<FDriftStill, ESPMode::ThreadSafe>())
+	{
+		FString Known;
+		bFirst = !GConfig || !GConfig->GetString(Section, Mode(!FDriftQuality::PathTracing()), Known, GGameUserSettingsIni) || Known != Build();
+	}
+
+	/** Karta kompiluje ten tryb pierwszy raz od zmiany gry lub sterownika, więc może to trwać nawet pół minuty. */
+	bool First() const { return bFirst; }
+	TSharedRef<FDriftStill, ESPMode::ThreadSafe> Picture() const { return Still; }
+	void Done() const
+	{
+		if (!bFirst || !GConfig) return;
+		GConfig->SetString(Section, Mode(FDriftQuality::PathTracing()), *Build(), GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
 
 	void SetupViewFamily(FSceneViewFamily&) override {}
 	void SetupView(FSceneViewFamily&, FSceneView&) override {}
 	void BeginRenderViewFamily(FSceneViewFamily&) override {}
 
-	void CoverPainted() { bCoverPainted = true; }
 	void Present(SWindow& InWindow, ISlateViewportProvider&)
 	{
-		if (&InWindow == Window && bCoverPainted && !bCoverSubmitted)
+		if (&InWindow == Window && Still->Drawn() && !bCoverSubmitted)
 		{
 			CoverFence.Write(FRHICommandListExecutor::GetImmediateCommandList());
 			bCoverSubmitted = true;
@@ -116,6 +177,7 @@ public:
 
 	void PostRenderViewFamily_RenderThread(FRDGBuilder& Graph, FSceneViewFamily& Family) override
 	{
+		if (Family.RenderTarget == Target) Still->Grab(Graph, Family);
 		if (!ExpectedPathTracing || Family.RenderTarget != Target || Family.Views.IsEmpty() ||
 			Family.EngineShowFlags.PathTracing != ExpectedPathTracing.GetValue() ||
 			PipelineStateCache::NumActivePrecacheRequests() != 0)
@@ -131,32 +193,36 @@ public:
 	bool SceneSubmitted() const { return SceneFence && SceneFence->Submitted(); }
 
 private:
+	static constexpr const TCHAR* Section = TEXT("DriftApex.Shaders");
+	static const TCHAR* Mode(bool bPathTracing) { return bPathTracing ? TEXT("PathTracing") : TEXT("RayTracing"); }
+	static FString Build()
+	{
+		return GRHIAdapterUserDriverVersion + TEXT(" ") + IFileManager::Get().GetTimeStamp(FPlatformProcess::ExecutablePath()).ToString();
+	}
+
 	const FRenderTarget* Target;
 	const SWindow* Window;
 	FDriftGpuSignal CoverFence;
+	TSharedRef<FDriftStill, ESPMode::ThreadSafe> Still;
 	TSharedPtr<FDriftGpuSignal, ESPMode::ThreadSafe> SceneFence, NextSceneFence;
 	TOptional<bool> ExpectedPathTracing;
-	bool bCoverPainted = false, bCoverSubmitted = false;
+	bool bFirst = false, bCoverSubmitted = false;
 };
 
 class SDriftRenderCover final : public SBorder
 {
 public:
-	void TrackPaint(const TSharedRef<FDriftRenderChange, ESPMode::ThreadSafe>& InChange) { Change = InChange; }
+	void TrackPaint(const TSharedRef<FDriftRenderChange, ESPMode::ThreadSafe>& InChange) { Still = InChange->Picture(); }
 
-	int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull,
-		FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override
+	int32 OnPaint(const FPaintArgs&, const FGeometry&, const FSlateRect&,
+		FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
 	{
-		if (Change)
-		{
-			ENQUEUE_RENDER_COMMAND(DriftPaintRenderCover)(
-				[Painted = MoveTemp(Change)](FRHICommandListImmediate&) { Painted->CoverPainted(); });
-		}
-		return SBorder::OnPaint(Args, Geometry, Cull, Elements, Layer, Style, bEnabled);
+		if (Still) FSlateDrawElement::MakeCustom(Elements, Layer, Still);
+		return Layer + 1;
 	}
 
 private:
-	mutable TSharedPtr<FDriftRenderChange, ESPMode::ThreadSafe> Change;
+	TSharedPtr<FDriftStill, ESPMode::ThreadSafe> Still;
 };
 
 TMap<FString, FString> UDriftMenu::Words; bool UDriftMenu::bKana = false; bool UDriftMenu::bPad = false;
@@ -397,7 +463,12 @@ void UDriftMenu::Open()
 	Web->BindUObject(TEXT("drift"), this); SAssignNew(Root, SOverlay)
 		+ SOverlay::Slot()[SNew(SBackgroundBlur).BlurStrength_Lambda([this] { return bFull && bScene ? 14.f : 0.f; }).Visibility_Lambda([this] { return bFull && bScene ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })]
 		+ SOverlay::Slot()[SAssignNew(Splash, SDriftSplash).Visibility_Lambda([this] { return BootAt > 0 && FPlatformTime::Seconds() - BootAt > .5 ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })] // zanim strona narysuje ekran ładowania, za nią widać pusty garaż
-		+ SOverlay::Slot()[Web.ToSharedRef()];
+		+ SOverlay::Slot()[Web.ToSharedRef()]
+		+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush(TEXT("NoBorder"))).HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(FMargin(0, 36)) // w czasie zmiany trybu menu widać, ale nie przyjmuje kliknięć
+			.Visibility_Lambda([this] { return RenderChange ? EVisibility::Visible : EVisibility::Collapsed; })
+			[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"))).BorderBackgroundColor(FLinearColor(.012f, .016f, .022f, .92f)).Padding(FMargin(26, 14))
+				.Visibility_Lambda([this] { return RenderSlow() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				[SNew(STextBlock).Text_Lambda([] { return FText::FromString(T(TEXT("Shadery: przy pierwszym uruchomieniu trwa to dłużej"))); }).ColorAndOpacity(FLinearColor::White).Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 20))]]];
 	GEngine->GameViewport->AddViewportWidgetContent(Root.ToSharedRef(), 20); Show(true);
 	if (!GEngine->GameViewport->OnWindowCloseRequested().IsBound())
 		GEngine->GameViewport->OnWindowCloseRequested().BindUObject(this, &UDriftMenu::WindowCloseRequested);
@@ -721,18 +792,10 @@ void UDriftMenu::Apply()
 	RenderChange = FSceneViewExtensions::NewExtension<FDriftRenderChange>(Viewport->Viewport, Window.Get());
 	RenderPresent = FSlateApplication::Get().GetRenderer()->OnBackBufferReadyToPresent().AddSP(
 		RenderChange.ToSharedRef(), &FDriftRenderChange::Present);
-	TSharedRef<SDriftRenderCover> Cover = SNew(SDriftRenderCover)
-		.BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")))
-		.BorderBackgroundColor(FLinearColor(0.012f, 0.016f, 0.022f))
-		.HAlign(HAlign_Center).VAlign(VAlign_Center)
-		[
-			SNew(STextBlock).Text(FText::FromString(T(TEXT("Shadery: przy pierwszym uruchomieniu trwa to dłużej"))))
-			.ColorAndOpacity(FLinearColor::White)
-			.Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 24))
-		];
+	TSharedRef<SDriftRenderCover> Cover = SNew(SDriftRenderCover);
 	Cover->TrackPaint(RenderChange.ToSharedRef());
 	RenderCover = Cover;
-	Viewport->AddViewportWidgetContent(Cover, 100);
+	Viewport->AddViewportWidgetContent(Cover, 1); // pod licznikami i menu: zostają na ekranie, stoi tylko obraz trasy
 }
 
 /** Cienie słońca liczone co klatkę od nowa zamiast brane z pamięci. */
@@ -740,6 +803,13 @@ static void FreshShadows(bool bOn)
 {
 	if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.Cache.ForceInvalidateDirectional")))
 		CVar->SetWithCurrentPriority(bOn ? 1 : 0);
+}
+
+/** Napis o shaderach ma sens tylko wtedy, gdy karta naprawdę je kompiluje. Zwykła zmiana trybu trwa 1–2 s i go nie pokazuje. */
+bool UDriftMenu::RenderSlow() const
+{
+	return RenderChange && (RenderChange->First() || (RenderStage == ERenderStage::Compilation && RenderAppliedAt > 0 &&
+		FPlatformTime::Seconds() - RenderAppliedAt > 1.5));
 }
 
 void UDriftMenu::TickRenderChange()
@@ -851,6 +921,7 @@ void UDriftMenu::TickRenderChange()
 	UE_LOG(LogDrift, Display, TEXT("Render transition: PT=%d, cover=%.1f ms, apply=%.1f ms, apply-to-ready=%.1f ms, total=%.1f ms, max frame=%.1f ms"),
 		FDriftQuality::PathTracing(), (RenderAppliedAt - RenderRequestedAt) * 1000., RenderApplyMs,
 		(Now - RenderAppliedAt) * 1000., (Now - RenderRequestedAt) * 1000., RenderLongestMs);
+	RenderChange->Done();
 	EndRenderChange();
 	if (bRenderSettingsQueued)
 	{
@@ -966,8 +1037,20 @@ void UDriftMenu::ResetRun() { Js(TEXT("DA.resetRun()")); }
 void UDriftMenu::Changed(const FString& J) { Js(FString::Printf(TEXT("DA.changed(%s)"), *J)); }
 void UDriftMenu::Progress(double P, const TCHAR* What) { Js(FString::Printf(TEXT("DA.progress(%.3f,%s)"), P, *Quote(What))); }
 void UDriftMenu::SceneReady() { bScene = true; if (!bBooted) return; Js(TEXT("DA.loaded()")); if (bRace) Show(false); else Show(true); Apply(); }
+/** Nowy Windows po ok. 5 minutach bez myszy i klawiatury ogranicza procesor, a pad może się nie liczyć. W czasie jazdy gra prosi więc o to samo co odtwarzacz filmów: komputer jest w użyciu. W menu i na pauzie ekran może zgasnąć. */
+static void KeepAwake(bool bWant)
+{
+#if PLATFORM_WINDOWS
+	static bool bIs = false;
+	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("DriftIdle"));
+	if (bOff || bWant == bIs) return;
+	bIs = bWant;
+	if (!SetThreadExecutionState(bWant ? ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED : ES_CONTINUOUS)) UE_LOG(LogDrift, Display, TEXT("Windows nie przyjął prośby o pełną moc procesora"));
+#endif
+}
 bool UDriftMenu::Frame(float Dt)
 {
+	KeepAwake(bRace && !bPaused);
 	if (!GEngine || !GEngine->GameViewport || !GetWorld()) return true; if (!Web && bOn) Open(); if (!Web) return true; TickRenderChange(); if (TravelIn >= 0 && (TravelIn -= FApp::GetDeltaTime()) < 0) Travel();
 	if (BootAt > 0) bMenuFailed = false;
 	if (Splash && BootAt > 0 && FPlatformTime::Seconds() - BootAt > .5) { Splash->Stop(); if (Root) Root->RemoveSlot(Splash.ToSharedRef()); Splash.Reset(); }

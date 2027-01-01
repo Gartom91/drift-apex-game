@@ -33,7 +33,7 @@ Wynik prób przełącznika z 1.01.2027. Jedna sesja na Tsuyu Road z DLAA: bez PT
 
 Każda liczba pochodzi z innego miejsca trasy. Na Akiyamie ostatni pomiar wypadł w krzakach za bandą, gdzie 0.5.2 zwalnia tak samo. Tuż po wyłączeniu było tam 90 FPS i 11,3 ms GPU.
 
-Zmiana odbywa się pod planszą: gra staje, przełącza tryb, rysuje 22 klatki rozgrzewki (także kabinę i pogięte auto) i dopiero wtedy wraca do jazdy. Trwa to 0,5–1,8 s, a pierwszy raz na karcie bez gotowych shaderów ok. 5 s. Gdy nic nie postępuje przez 30 s, gra wraca do RT/Lumen i pokazuje komunikat. W ponad 100 zmianach żadna nie została przerwana ani nie zacięła jazdy. Po 24 zmianach pod rząd na Akiyamie było 101,6 FPS wobec 101,5 przed nimi, a pamięć karty nie rosła (ok. 5,2 GB). Bez PT gra nie jest wolniejsza niż 0.5.2 (Akiyama, REALISTIC i LOW). Do sprawdzenia w oknie: zmiana przy włączonym generowaniu klatek. Przed wydaniem potrzebne jest pełne pakowanie, bo nowe ustawienia DLSS i odszumiania są w plikach `Config`.
+W czasie zmiany menu i liczniki zostają na ekranie, a pod nimi stoi ostatni obraz trasy. Gra przełącza tryb, rysuje w ukryciu 22 klatki rozgrzewki (także kabinę i pogięte auto) i dopiero wtedy wraca do jazdy. Trwa to 0,5–2 s, a pierwszy raz na karcie bez gotowych shaderów ok. 5 s. Napis o shaderach pojawia się tylko przy pierwszym włączeniu i pierwszym wyłączeniu po zmianie gry lub sterownika albo gdy kompilacja trwa dłużej niż 1,5 s. Gdy nic nie postępuje przez 30 s, gra wraca do RT/Lumen i pokazuje komunikat. W ponad 100 zmianach żadna nie została przerwana ani nie zacięła jazdy. Po 24 zmianach pod rząd na Akiyamie było 101,6 FPS wobec 101,5 przed nimi, a pamięć karty nie rosła (ok. 5,2 GB). Bez PT gra nie jest wolniejsza niż 0.5.2 (Akiyama, REALISTIC i LOW). W prawdziwym oknie z generowaniem klatek zmiana też działa (Akiyama i Neon District, 1.01.2027). Przed wydaniem potrzebne jest pełne pakowanie, bo nowe ustawienia DLSS i odszumiania są w plikach `Config`.
 
 Po drugim przeglądzie, 1.01.2027: kamera zmieniona w tej samej pauzie staje od razu przy aucie, krople zostają na obiektywie, a po wyłączeniu PT plansza czeka najwyżej 3 s na doczytanie kształtów drzew, bo na wolnym dysku ich cienie zostawały rzadkie. Celowo przerwane przełączanie w grze wraca do RT/Lumen z komunikatem i jazda trwa dalej. Poprawka kamery i kropel nie ma osobnej próby w grze. Model M w DLSS Quality kosztuje około 1 ms GPU względem K (start Akiyamy: 112 i 101 FPS).
 
@@ -58,7 +58,16 @@ Porównanie kadrów startu z PT i bez PT w spakowanej grze (REALISTIC, DLSS Qual
 | Tsuyu Road | 82 | 56 | 56 | 58 | 81 |
 | Endless Drift | 77 | 57 | 52 | 57 | 82 |
 
-Endless Drift ma kilka razy więcej drzew, więc pod planszą podmieniają się tylko te do 800 m, a dalsze już w czasie jazdy. Zmiana trybu trwa tam 1,1–2,3 s. Niesprawdzone: prawdziwe okno z generowaniem klatek.
+Endless Drift ma kilka razy więcej drzew, więc pod planszą podmieniają się tylko te do 800 m, a dalsze już w czasie jazdy. Zmiana trybu trwa tam 1,1–2,3 s.
+
+Prawdziwe okno na całym ekranie 165 Hz, generowanie klatek AUTO, 1.01.2027:
+
+| Trasa | Bez PT | PT |
+|---|---|---|
+| Akiyama Pass | 55 klatek z gry, 165 na ekranie | 41 klatek z gry, 165 na ekranie |
+| Neon District | 55 klatek z gry, 165 na ekranie | 42 klatki z gry, 165 na ekranie |
+
+W tych pomiarach każda klatka trafiała na ekran w równych odstępach. Stałe x2 z PT daje 92–103 klatki na sekundę. Wynik z PT na Neon District pochodzi sprzed dodania ludzi i zwierząt.
 
 - [ ] **Cel wydajnościowy PT:** co najmniej 40 FPS bez generowania klatek na RTX 5070 Laptop GPU przy 1920×1200 i DLSS Quality 66,7%. Zachować MaxQuality i skalę przy zmianach kamery. Dążyć do czasu klatki p95 nieprzekraczającego 25 ms podczas jazdy, z Tsuyu Road jako próbą priorytetową. Optymalizować koszt sceny i path tracingu. DLAA sprawdzać jako punkt odniesienia jakości.
 

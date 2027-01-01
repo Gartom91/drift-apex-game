@@ -182,7 +182,7 @@ class FDriftRenderChange
 {
 public:
 	FDriftRenderChange(FViewport*, SWindow*) { GCoverReady = GSceneSubmitted = GSceneReady = false; }
-	void Present() {}
+	void Present() {} void Done() {}
 	void ExpectScene(bool bPt) { GExpectCalls++; GExpectedPt = bPt; GSceneSubmitted = GSceneReady = false; }
 	bool CoverReady() const { return GCoverReady; } bool SceneReady() const { return GSceneReady; } bool SceneSubmitted() const { return GSceneSubmitted; }
 };

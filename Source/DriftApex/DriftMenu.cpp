@@ -1037,20 +1037,8 @@ void UDriftMenu::ResetRun() { Js(TEXT("DA.resetRun()")); }
 void UDriftMenu::Changed(const FString& J) { Js(FString::Printf(TEXT("DA.changed(%s)"), *J)); }
 void UDriftMenu::Progress(double P, const TCHAR* What) { Js(FString::Printf(TEXT("DA.progress(%.3f,%s)"), P, *Quote(What))); }
 void UDriftMenu::SceneReady() { bScene = true; if (!bBooted) return; Js(TEXT("DA.loaded()")); if (bRace) Show(false); else Show(true); Apply(); }
-/** Nowy Windows po ok. 5 minutach bez myszy i klawiatury ogranicza procesor, a pad może się nie liczyć. W czasie jazdy gra prosi więc o to samo co odtwarzacz filmów: komputer jest w użyciu. W menu i na pauzie ekran może zgasnąć. */
-static void KeepAwake(bool bWant)
-{
-#if PLATFORM_WINDOWS
-	static bool bIs = false;
-	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("DriftIdle"));
-	if (bOff || bWant == bIs) return;
-	bIs = bWant;
-	if (!SetThreadExecutionState(bWant ? ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED : ES_CONTINUOUS)) UE_LOG(LogDrift, Display, TEXT("Windows nie przyjął prośby o pełną moc procesora"));
-#endif
-}
 bool UDriftMenu::Frame(float Dt)
 {
-	KeepAwake(bRace && !bPaused);
 	if (!GEngine || !GEngine->GameViewport || !GetWorld()) return true; if (!Web && bOn) Open(); if (!Web) return true; TickRenderChange(); if (TravelIn >= 0 && (TravelIn -= FApp::GetDeltaTime()) < 0) Travel();
 	if (BootAt > 0) bMenuFailed = false;
 	if (Splash && BootAt > 0 && FPlatformTime::Seconds() - BootAt > .5) { Splash->Stop(); if (Root) Root->RemoveSlot(Splash.ToSharedRef()); Splash.Reset(); }

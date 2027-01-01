@@ -102,9 +102,24 @@ Jazda z botem, REALISTIC, DLSS Quality, PT włączony, średni FPS z 4 s:
 | Tsuyu Road | 58 | 57 | 58 |
 | Endless Drift | 55 | 56 | 56 |
 
-To tyle samo co przed dodaniem postaci. Bez PT wynik zależy od tego, co jeszcze liczy procesor: przy innych programach w tle wychodziło 57–84 FPS, a przy wolnym komputerze 84–90 na Akiyamie i Neon District.
+To tyle samo co przed dodaniem postaci. Bez PT na Neon District jest 83–92 FPS. Niższe wyniki z początku dnia (57–84 FPS) miały inną przyczynę, opisaną niżej.
 
 Po wyłączeniu PT silnik zgłaszał czasem błąd kontrolny przy zwalnianiu pamięci karty (`D3D12PoolAllocator`). Nie psuje obrazu i występuje też bez postaci, ale jego raport zatrzymywał grę na 1–7 s. W spakowanej grze raport jest wyłączony, a przywraca go `-DriftEnsure`.
+
+### Gra bez aktywnego okna
+
+- [x] **Koniec przycięć na drugim monitorze i przy wczytywaniu po Alt+Tab.** Gdy na wierzchu jest okno innego programu, Windows 11 przenosi pozostałe programy na słabe rdzenie i gra dzieli je z całą resztą. Gra zgłasza teraz, że ma dostawać mocne rdzenie (`SetProcessInformation`, `ProcessPowerThrottling`).
+
+Ta sama jazda na Neon District w tle, 1.01.2027, średni FPS i najgorszy 1%:
+
+| Stan | Bez poprawki | Z poprawką |
+|---|---|---|
+| Bez PT | 50 (3) | 79 (26) |
+| PT | 49 (7) | 58 (28) |
+| Znów bez PT | 57 (38) | 86 (71) |
+| Przycięcia | 63, najdłuższe 1,1 s | 25, najdłuższe 0,5 s |
+
+Z aktywnym oknem obie wersje dają tyle samo (po pięć jazd na zmianę).
 
 ### Funkcje
 

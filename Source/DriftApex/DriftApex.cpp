@@ -12,7 +12,7 @@ class FDriftApexModule : public FDefaultGameModuleImpl
 	virtual void StartupModule() override
 	{
 #if PLATFORM_WINDOWS
-		// Windows przenosi grę bez aktywnego okna na słabe rdzenie, razem z resztą programów w tle, i obraz wtedy się zacina (drugi monitor, pisanie na czacie, wczytywanie po Alt+Tab).
+		// Gdy na wierzchu jest okno innego programu, Windows przenosi resztę na słabe rdzenie. Gra na drugim monitorze albo wczytywana po Alt+Tab wtedy się zacina. -DriftEco przywraca to zachowanie do prób.
 		PROCESS_POWER_THROTTLING_STATE Full = {}; Full.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION; Full.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
 		if (!FParse::Param(FCommandLine::Get(), TEXT("DriftEco")) && !SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &Full, sizeof(Full))) UE_LOG(LogDrift, Display, TEXT("Mocne rdzenie: Windows odmówił, błąd %u"), GetLastError());
 #endif

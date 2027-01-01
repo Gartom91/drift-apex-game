@@ -93,6 +93,7 @@ Część skryptów zakłada, że projekt leży w `C:\UE5\DriftApex`.
 ## Na co uważać
 
 - Spakowana gra nie zgłasza błędów kontrolnych silnika (`ensure`), bo ich raport zatrzymywał obraz na kilka sekund. Przy szukaniu przyczyn uruchamiaj ją z `-DriftEnsure`.
+- Próby bez okna Windows uważa za pracę w tle i daje im słabe rdzenie, gdy na wierzchu jest okno innego programu. Spakowana gra się przed tym broni, `-DriftEco` to wyłącza. Inne narzędzia i budowanie są wtedy wolniejsze, a pomiary procesora niepewne.
 - Plików w `Shaders/Mat` nie zmienia się ręcznie, tworzy je `Tools/shaders.mjs`. Własne shadery leżą wprost w `Shaders`.
 - Zmianę materiału ogląda się najszybciej bez pakowania: `bash Tools/try.sh <nazwa> <metr trasy> "drift.Eye <s;bok;wysokość;s celu;bok celu;wysokość celu;kąt>|…" -DriftTrack=<trasa> -DriftPt`. Pierwsze uruchomienie po zmianie kompiluje shadery ok. 1–2 minut, a pełna paczka to 15–40 minut.
 - Zmiana w `Shaders/Dax.ush` kompiluje od nowa wszystkie materiały. Nawierzchnie mają własne pliki: `Podloze.ush`, `CoverGround.ush`, `CoverMud.ush`, `CoverSnow.ush`.

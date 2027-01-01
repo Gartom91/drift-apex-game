@@ -72,6 +72,31 @@ Wynik prób z 27.12.2026. Quality M jest potwierdzony dla Super Resolution, a Qu
 
 Próba detalu 1:1 na Akiyamie, DLSS M bez PT. Wejście 66,7%, 75% i 80% zachowało odpowiednio 64,2%, 67,4% i 68,2% cienkich detali w ruchu. Czas GPU wyniósł odpowiednio 10,91 ms, 12,59 ms i 13,52 ms. Na postoju wyższa skala częściej zamykała prześwity. Zachować domyślne 66,7% i pozostawić zgłoszenie otwarte.
 
+### Ludzie i zwierzęta
+
+- [x] **Realistyczne postacie z ruchem i reakcjami.** Na chodnikach jest szesnaście osób z biblioteki Microsoft Rocketbox, a przy trasach nowe kruki, wróble, gołębie, jastrzębie, sarny i lisy. Ludzie poruszają się według nagrań prawdziwych osób, a zwierzęta mają własne animacje chodu, biegu i lotu. Ruch widać także w path tracingu.
+
+Reakcje sprawdzone 1.01.2027 w spakowanej grze. Cztery przejazdy tuż przy chodniku na Neon District, 110–150 km/h: 8 odskoków, 6 kucnięć, 16 ucieczek i 57 spłoszonych zwierząt. Im szybciej jedzie auto, tym z dalsza ludzie reagują: 6,5 m przy 65 km/h i 9 m przy 150 km/h. Na pozostałych trasach uciekają zwierzęta, a ludzi tam nie ma.
+
+Koszt: na Neon District ok. 5 FPS bez PT (72 → 67, ok. 80 osób i 30 gołębi w pobliżu). Na Akiyamie i Frostbite Pass różnica jest mniejsza niż rozrzut pomiarów (84–87 FPS ze zwierzętami i 87 bez nich na Akiyamie). Ludzie są widoczni w promieniach także dalej niż 100 m, co kosztuje 0,1 ms karty.
+
+Jazda z botem, REALISTIC, DLSS Quality, PT włączony, średni FPS z 4 s:
+
+| Trasa | PT | PT, kabina | PT, widok z góry |
+|---|---|---|---|
+| Akiyama Pass | 62 | 56 | 59 |
+| Alpine Reverse | 61 | 56 | 61 |
+| Red Canyon | 79 | 53 | 76 |
+| Frostbite Pass | 62 | 57 | 61 |
+| Mud Valley | 69 | 60 | 59 |
+| Neon District | 58 | 55 | 46 |
+| Tsuyu Road | 58 | 57 | 58 |
+| Endless Drift | 55 | 56 | 56 |
+
+To tyle samo co przed dodaniem postaci. Bez PT wynik zależy od tego, co jeszcze liczy procesor: przy innych programach w tle wychodziło 57–84 FPS, a przy wolnym komputerze 84–90 na Akiyamie i Neon District.
+
+Po wyłączeniu PT silnik zgłaszał czasem błąd kontrolny przy zwalnianiu pamięci karty (`D3D12PoolAllocator`). Nie psuje obrazu i występuje też bez postaci, ale jego raport zatrzymywał grę na 1–7 s. W spakowanej grze raport jest wyłączony, a przywraca go `-DriftEnsure`.
+
 ### Funkcje
 
 - [ ] Duch najlepszego przejazdu.

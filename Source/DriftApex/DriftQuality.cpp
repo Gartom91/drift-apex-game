@@ -117,6 +117,7 @@ void FDriftQuality::Apply(const FDriftSettings& S, UWorld* World)
 	if (bPt) Set(TEXT("r.Nanite.MaxPixelsPerEdge"), 4);
 	Set(TEXT("r.Nanite.Tessellation"), bPt ? 0 : Same); // Raster daje tylko wektory ruchu.
 	Set(TEXT("r.RayTracing.Nanite.Mode"), bPt ? 0 : Same); // Pełna geometria zawieszała kartę na drzewach.
+	Set(TEXT("r.RayTracing.Geometry.InstancedStaticMeshes.CullAngle"), bPt ? 1 : Same); // Przy domyślnych 2 st. ludzie znikali w promieniach od ok. 100 m, a wróble od 26 m. Koszt: 0,1 ms karty.
 	Set(TEXT("r.RayTracing.ResidentGeometryMemoryPoolSizeInMB"), bPt ? 900 : Same); // Drzewa *_pt nie mieszczą się w domyślnych 400 MB, a z tego, co się nie zmieści, zostaje sam pień.
 	Text(TEXT("r.PathTracing.Visualize"), bPt ? TEXT("PrimaryRays") : TEXT("None"));
 	if (bDlss)

@@ -87,11 +87,12 @@ Część skryptów zakłada, że projekt leży w `C:\UE5\DriftApex`.
 
 - Każda postać to zwykła siatka z czterema poziomami szczegółowości. Ruch leży w teksturze: wiersz to klatka, trzy punkty to macierz jednej kości. Kości liczy więc karta (`FolkSkin` w `Shaders/Life.ush`), a procesor podaje tylko numer klatki.
 - Zachowanie jest w `Source/DriftApex/DriftLife.cpp`. Uderzenia trafiają do `Life.Bangs` z `DriftCar.cpp`; im mocniejsze, tym dalej je słychać.
-- Silnik domyślnie pokazuje instancje w promieniach bez ruchu. Dlatego `Config/DefaultEngine.ini` ustawia `EvaluateWPO=-1` i `SimulationCount=24`. Bez tego ludzie i zwierzęta stoją przy path tracingu w bezruchu.
+- Silnik domyślnie pokazuje instancje w promieniach bez ruchu. Dlatego `Config/DefaultEngine.ini` ustawia `EvaluateWPO=-1` i `SimulationCount=24`. Bez tego ludzie i zwierzęta stoją przy path tracingu w bezruchu. `DriftQuality.cpp` zmniejsza wtedy też `CullAngle` z 2 do 1 stopnia, bo przy domyślnym ludzie znikali w promieniach od ok. 100 m.
 - Autorzy i licencje modeli są w `Tools/licencje-postaci.txt`. Modele CC BY wymagają podania autora, więc ten plik trafia do `Web/LICENCJE.txt` obok gry.
 
 ## Na co uważać
 
+- Spakowana gra nie zgłasza błędów kontrolnych silnika (`ensure`), bo ich raport zatrzymywał obraz na kilka sekund. Przy szukaniu przyczyn uruchamiaj ją z `-DriftEnsure`.
 - Plików w `Shaders/Mat` nie zmienia się ręcznie, tworzy je `Tools/shaders.mjs`. Własne shadery leżą wprost w `Shaders`.
 - Zmianę materiału ogląda się najszybciej bez pakowania: `bash Tools/try.sh <nazwa> <metr trasy> "drift.Eye <s;bok;wysokość;s celu;bok celu;wysokość celu;kąt>|…" -DriftTrack=<trasa> -DriftPt`. Pierwsze uruchomienie po zmianie kompiluje shadery ok. 1–2 minut, a pełna paczka to 15–40 minut.
 - Zmiana w `Shaders/Dax.ush` kompiluje od nowa wszystkie materiały. Nawierzchnie mają własne pliki: `Podloze.ush`, `CoverGround.ush`, `CoverMud.ush`, `CoverSnow.ush`.

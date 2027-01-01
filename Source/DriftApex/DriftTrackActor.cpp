@@ -83,7 +83,7 @@ UMaterialInterface* FDriftTheme::Material(const TCHAR* Name) const
 }
 void ADriftTrackActor::Cutaway(bool bTop, const FVector& Car)
 {
-	const double T0 = FPlatformTime::Seconds(); const bool bMode = bRenderPt != bPlanPt, bNow = !bPlan || bMode; if (!bPlan) // wszystko, co się wczytuje i szuka, dzieje się raz, na ekranie ładowania
+	const double T0 = FPlatformTime::Seconds(); const bool bMode = bRenderPt != bPlanPt, bNow = !bPlan; if (!bPlan) // wszystko, co się wczytuje i szuka, dzieje się raz, na ekranie ładowania
 	{
 		bPlan = true; TMap<FString, UObject*> Seen; TInlineComponentArray<UPrimitiveComponent*> L(this); const auto Pair = [&](UObject* A, const FString& P) -> UObject* { if (UObject** Q = Seen.Find(P)) return *Q; UObject* B = FPackageName::DoesPackageExist(P) ? LoadObject<UObject>(nullptr, *(P + TEXT(".") + FPaths::GetBaseFilename(P))) : nullptr; if (B) CutKeep.Add(B); if (FParse::Param(FCommandLine::Get(), TEXT("DriftCuts"))) UE_LOG(LogDrift, Display, TEXT("Zanikanie: %s -> %s"), *GetNameSafe(A), *GetNameSafe(B)); return Seen.Add(P, B); }; const bool bRays = FDriftQuality::SupportsPathTracing();
 		for (UPrimitiveComponent* C : L)
@@ -97,7 +97,8 @@ void ADriftTrackActor::Cutaway(bool bTop, const FVector& Car)
 	if (bTop != bThin || bMode) { bThin = bTop; bPlanPt = bRenderPt; PlanAt = 0; if (SampleAt < Plan.Num() * 2) SampleAt = 0; for (FPlan& Q : Plan) if (const UPrimitiveComponent* C = Q.C.Get()) Q.Far = C->Bounds.GetBox().ComputeSquaredDistanceToPoint(Car); Plan.Sort([](const FPlan& A, const FPlan& B) { return A.Far < B.Far; }); }
 	for (; PlanAt < Plan.Num(); PlanAt++) // w czasie jazdy najwyżej milisekunda na klatkę, od najbliższych
 	{
-		if (!bNow && PlanAt % 8 == 0 && FPlatformTime::Seconds() - T0 > .001) return; const FPlan& Q = Plan[PlanAt]; UPrimitiveComponent* C = Q.C.Get(); if (!C) continue; UObject* To = bPlanPt && Q.Ray ? Q.Ray : bThin ? Q.Cut : Q.Own;
+		const FPlan& Q = Plan[PlanAt]; const bool bHere = bMode && Q.Far < FMath::Square(80000.); // zmiana trybu: pod planszą tylko drzewa do 800 m, bo trasa bez końca ma ich kilka razy więcej
+		if (!bNow && !bHere && PlanAt % 8 == 0 && FPlatformTime::Seconds() - T0 > .001) return; UPrimitiveComponent* C = Q.C.Get(); if (!C) continue; UObject* To = bPlanPt && Q.Ray ? Q.Ray : bThin ? Q.Cut : Q.Own;
 		if (Q.Slot >= 0) { C->SetMaterial(Q.Slot, CastChecked<UMaterialInterface>(To)); continue; } UStaticMeshComponent* T = CastChecked<UStaticMeshComponent>(C); TArray<UMaterialInterface*> Was = T->GetMaterials(); T->SetStaticMesh(CastChecked<UStaticMesh>(To)); for (int32 I = 0; I < Was.Num(); I++) if (T->GetMaterial(I) != Was[I]) T->SetMaterial(I, Was[I]);
 	}
 }

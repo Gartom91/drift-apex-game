@@ -43,6 +43,23 @@ Przed wydaniem 0.6.0: skala Quality z PT to teraz 66,7%, a nie 60%, więc trzeba
 
 - [ ] **Warunek odbioru PT:** włączenie path tracingu ma poprawiać oświetlenie i odbicia przy zachowaniu detalu drzew. Porównać PT wyłączony i włączony na tych samych kadrach 1:1, z tą samą skalą wejściową, osobno DLAA i Quality. Sprawdzić gęstość koron, prześwity, cienkie gałązki i pikselizację w postoju i ruchu. Najpierw zbadać geometrię PT i zastępcze siatki drzew, potem rekonstrukcję oraz koszt GPU. Nie uznawać 40 FPS za spełnienie celu, jeśli uzyskano je przez widoczne pogorszenie drzew.
 
+Wynik dla koron drzew z 1.01.2027. Promienie nie widzą wokseli Nanite, tylko siatki zastępcze, a te miały za mało trójkątów i traciły liście. Przy path tracingu każda kamera dostaje teraz osobny komplet drzew (`*_pt`): iglaste do 270 tys. trójkątów, liściaste do 150 tys., krzewy do 40 tys. Iglaste mają zdwojone gałęzie powyżej 45% wysokości, bo bez tego korona na tle nieba była prześwitująca. Pula pamięci na geometrię promieni rośnie z PT do 900 MB. Przy domyślnych 400 MB drzewa, które się nie zmieściły, zostawały gołymi pniami.
+
+Porównanie kadrów startu z PT i bez PT w spakowanej grze (REALISTIC, DLSS Quality) na wszystkich siedmiu trasach i w Endless Drift: korony są pełne z bliska i w tle. Na Akiyamie sprawdzone też w DLAA. Największe zużycie pamięci karty w tych próbach to 7,6 GB z 8 GB, w Endless Drift podczas jazdy. Jazda z botem, średni FPS z 4 s:
+
+| Trasa | Bez PT | PT | PT, kabina | PT, widok z góry | Znów bez PT |
+|---|---|---|---|---|---|
+| Akiyama Pass | 93 | 62 | 53 | 60 | 81 |
+| Alpine Reverse | 82 | 60 | 56 | 60 | 88 |
+| Red Canyon | 96 | 81 | 64 | 76 | 91 |
+| Frostbite Pass | 82 | 62 | 59 | 62 | 84 |
+| Mud Valley | 81 | 71 | 59 | 59 | 75 |
+| Neon District | 81 | 59 | 56 | 43 | 79 |
+| Tsuyu Road | 82 | 56 | 56 | 58 | 81 |
+| Endless Drift | 77 | 57 | 52 | 57 | 82 |
+
+Endless Drift ma kilka razy więcej drzew, więc pod planszą podmieniają się tylko te do 800 m, a dalsze już w czasie jazdy. Zmiana trybu trwa tam 1,1–2,3 s. Niesprawdzone: prawdziwe okno z generowaniem klatek.
+
 - [ ] **Cel wydajnościowy PT:** co najmniej 40 FPS bez generowania klatek na RTX 5070 Laptop GPU przy 1920×1200 i DLSS Quality 66,7%. Zachować MaxQuality i skalę przy zmianach kamery. Dążyć do czasu klatki p95 nieprzekraczającego 25 ms podczas jazdy, z Tsuyu Road jako próbą priorytetową. Optymalizować koszt sceny i path tracingu. DLAA sprawdzać jako punkt odniesienia jakości.
 
 - [ ] **Tsuyu Road:** zgłoszony spadek do ok. 30 FPS przy DLAA z path tracingiem. Odtworzyć w pełnym przejeździe, zapisać kilometraż, kamerę i czas GPU dla najwolniejszych odcinków. Na tym samym fragmencie porównać DLAA i Quality z PT oraz DLAA bez PT przy wyłączonym FG. Jeśli GPU ogranicza, zmierzyć osobno koszt deszczu, mokrej nawierzchni i roślinności.

@@ -206,7 +206,7 @@ Stan z 2026-12-24. Wzorcem jest kod gry 1.1.1. **Jest** oznacza to samo co w ory
 | Kokpit i 7 kamer z lusterkiem | Jest, wnętrza wszystkich 8 aut są nowe. W widoku z góry to, co zasłania auto, łagodnie zanika |
 | Path tracing | Jest, przy jakości REALISTIC, tak jak w oryginale |
 | DLSS i generowanie klatek | Jest, przez wtyczki NVIDIA |
-| Wiatr i zwierzęta | Nowe: wiatr rusza drzewami i lekko spycha auto, przy trasach są ptaki, motyle, sarny, jelenie i lisy |
+| Wiatr i zwierzęta | Nowe: wiatr rusza drzewami i lekko spycha auto, przy trasach są kruki, wróble, jastrzębie, motyle, sarny i lisy, a w mieście gołębie. Płoszą je przejeżdżające auta i zderzenia |
 
 ### Dźwięk
 
@@ -294,7 +294,9 @@ Od 26 grudnia każda trasa ma własny asfalt, pobocze i dwie warstwy gruntu ze s
 - Na 28 budynkach wiszą wielkie ekrany, na 34 gęste ściany szyldów. Reguła w `Tools/miasto.mjs` sprawdza widok z drogi co kilka metrów: duże reklamy nie mogą się stykać ani zasłaniać, a sąsiednie ekrany pokazują różne reklamy. `Tools/ekrany.mjs` liczy to potem z gotowych siatek i wypisuje każdą parę bliżej niż 3 m oraz każdą powtórkę w promieniu 60 m. Wszystkie marki są wymyślone.
 - Automaty z napojami stoją pojedynczo przy opuszczonych roletach, co najmniej 45 m od siebie. Oryginał stawiał je rzędami przy krawężniku; w tych miejscach są teraz kosze, donice i rowery.
 - Obraz ma krople deszczu na obiektywie (schną w tunelu, a w kabinie ich nie ma, bo tam pada na szybę), poziome smugi od mocnych świateł i kurz na szkle widoczny pod światło. Z 28 studzienek unosi się para, którą podświetlają reflektory i szyldy, a przejeżdżające auto porywa ją za sobą. Krople i smugi wyłącza przełącznik w ustawieniach grafiki.
-- Po chodnikach chodzą przechodnie, część z parasolami. Omijają przedmioty i uciekają przed autem. Po sześciu wiaduktach nad trasą jeżdżą auta.
+- Na chodnikach jest szesnaście różnych osób z biblioteki Microsoft Rocketbox, każda z własną twarzą i ubraniem. Spacerują, rozmawiają, piszą na telefonie, dzwonią, robią zdjęcia i patrzą za autami. Ruch pochodzi z nagrań prawdziwych ludzi.
+- Przechodnie reagują na jazdę. Przed autem pędzącym tuż obok odskakują, po zderzeniu kucają, uciekają albo się odwracają i patrzą, co się stało, a przed autem na chodniku biegną w bok. Opis modeli i ruchu jest w „Ludzie i zwierzęta” w [praca.md](praca.md).
+- Po sześciu wiaduktach nad trasą jeżdżą auta.
 - Klimatyzatory, butle, worki, skrzynki, kosze, donice i włazy to skany z Poly Haven (CC0): 26 modeli, 161 plików, 242 MB. Przerabia je `Tools/skany.py`.
 
 ## Co zostało

@@ -38,6 +38,8 @@ Część skryptów zakłada, że projekt leży w `C:\UE5\DriftApex`.
 | `-DriftQuality=LOW…REALISTIC -DriftUp=quality\|balanced\|perf\|ultra\|native` | jakość i tryb DLSS |
 | `-DriftPt`, `-DriftFg=1..3` | path tracing (tylko REALISTIC), generowanie klatek |
 | `-DriftBot`, `-DriftAt=2150` | auto jedzie samo, start w podanym miejscu |
+| `-DriftParada=300` | ludzie i zwierzęta stoją w szeregu na jezdni w podanym miejscu, co 3 s w innym ruchu |
+| `-DriftBoom=4`, `-DriftTellLife` | udawane zderzenie co 4 s przed autem; w dzienniku liczba ludzi, odskoków, kucnięć, ucieczek i spłoszonych zwierząt |
 | `-DriftBench=60 -DriftSay=nazwa` | mierzy FPS i zapisuje `Saved/Bench/nazwa.json` |
 | `-DriftTour=140` | mierzy FPS w miejscach co 140 m przez całą trasę |
 | `-DriftCheck` | sprawdza powrót na drogę klatka po klatce |
@@ -58,6 +60,10 @@ Część skryptów zakłada, że projekt leży w `C:\UE5\DriftApex`.
 | `bash Tools/trees.sh`, `grass.sh`, `rocks.sh` | drzewa, trawy, głazy (wymagają Blendera 5.3) |
 | `node Tools/export-world.mjs "<folder gry>" endless_mud -`, potem `bash Tools/ue.sh imp -run=DriftImport -Only=world -Track=endless_mud "-Game=<folder gry>" -nullrhi` | odcinki jednego typu mapy trybu bez końca (`Tools/bezkonca.mjs`) |
 | `Tools\szybko.ps1 -Ile 360` | import i pakowanie na szybkich rdzeniach procesora; Windows trzyma programy bez okna na wolnych |
+| `bash Tools/rocketbox.sh` | pobiera darmowe modele i ruch ludzi i zwierząt (ok. 1,7 GB) do `Intermediate/Rocketbox` |
+| `python -I Tools/rocketbox_wyciag.py`, `Tools/zwierzeta_wyciag.py` | wyjmują z pobranych plików siatki, kości i ruch |
+| `blender -b --factory-startup -P Tools/przechodnie.py -- <część> <ile części>`, to samo z `Tools/zwierzeta.py` | składają postacie: cztery poziomy szczegółowości, arkusz tekstur i ruch zapisany w teksturze |
+| `<python Blendera> -I Tools/folk_dax.py`, potem `bash Tools/ue.sh folk -run=DriftImport -Only=folk -AllowCommandletRendering` | wkłada postacie do gry i zapisuje numery ruchów w `DriftFolk.inl`; `-Barwy` zmienia same materiały |
 | `bash Tools/teren.sh "<trasy>"`, `bash Tools/domy.sh "<trasy>"` | teren i budynki |
 
 | Sprawdzenie | Co robi |
@@ -76,6 +82,13 @@ Część skryptów zakłada, że projekt leży w `C:\UE5\DriftApex`.
 | `bash Tools/laczenia.sh "<trasy>" <numer drogi>` | zdjęcia miejsc, w których łączą się odcinki |
 | `Tools\zderzenia.cmd` | testy zderzeniowe, nawierzchnie i rywale; wynik daje `Intermediate/Zderzenia/zderzenia.exe` |
 | `bash Tools/ue.sh check -run=DriftImport -Only=check -AllowCommandletRendering` | kompiluje i sprawdza wszystkie materiały |
+
+## Ludzie i zwierzęta
+
+- Każda postać to zwykła siatka z czterema poziomami szczegółowości. Ruch leży w teksturze: wiersz to klatka, trzy punkty to macierz jednej kości. Kości liczy więc karta (`FolkSkin` w `Shaders/Life.ush`), a procesor podaje tylko numer klatki.
+- Zachowanie jest w `Source/DriftApex/DriftLife.cpp`. Uderzenia trafiają do `Life.Bangs` z `DriftCar.cpp`; im mocniejsze, tym dalej je słychać.
+- Silnik domyślnie pokazuje instancje w promieniach bez ruchu. Dlatego `Config/DefaultEngine.ini` ustawia `EvaluateWPO=-1` i `SimulationCount=24`. Bez tego ludzie i zwierzęta stoją przy path tracingu w bezruchu.
+- Autorzy i licencje modeli są w `Tools/licencje-postaci.txt`. Modele CC BY wymagają podania autora, więc ten plik trafia do `Web/LICENCJE.txt` obok gry.
 
 ## Na co uważać
 

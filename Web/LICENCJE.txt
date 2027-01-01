@@ -9,6 +9,38 @@ Gra zawiera technologię NVIDIA DLSS. NVIDIA i DLSS są znakami towarowymi NVIDI
 Okno menu: Chromium Embedded Framework, licencja BSD.
 
 ======================================================================
+Ludzie i zwierzęta
+======================================================================
+Ludzie: Microsoft Rocketbox Avatar Library (github.com/microsoft/Microsoft-Rocketbox), licencja MIT, Copyright (c) 2020 Microsoft. Z tej biblioteki są też sarna, wróbel i większość ruchów ludzi. Przeróbki: mniej trójkątów, wspólny arkusz tekstur, parasole i telefony, ruch zapisany w teksturach.
+Odruchy ludzi (odskok, kucnięcie, strach): The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Wersja BVH: Bruce Hahne.
+Lis i kruk: modele „Fox” i „Crow”, Alexei Ostapenko (sketchfab.com/alexanders823), CC BY 4.0 (creativecommons.org/licenses/by/4.0). Z kruka, po zmianie barw i proporcji, powstał też jastrząb.
+Gołąb: model „Pigeon”, FourthGreen (sketchfab.com/FourthGreen), CC BY 4.0; barwy upierzenia zmienione.
+Bieg lisa: glTF Sample Assets „Fox”: model PixelMannen (CC0), szkielet i animacja tomkranis (CC BY 4.0), przeróbka do glTF @AsoboStudio i @scurest (CC BY 4.0).
+Chód, galop i skok sarny: Quaternius (quaternius.com), CC0.
+
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+======================================================================
 three.js
 ======================================================================
 The MIT License

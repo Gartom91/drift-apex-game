@@ -119,7 +119,7 @@ Ta sama jazda na Neon District w tle, 1.01.2027, średni FPS i najgorszy 1%:
 | Znów bez PT | 57 (38) | 86 (71) |
 | Przycięcia | 63, najdłuższe 1,1 s | 25, najdłuższe 0,5 s |
 
-Z aktywnym oknem obie wersje dają tyle samo (po pięć jazd na zmianę).
+Gdy Windows nie traktuje gry jak pracy w tle, obie wersje dają tyle samo (po pięć jazd na zmianę).
 
 ### Funkcje
 

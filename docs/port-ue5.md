@@ -4,6 +4,8 @@ Stan na 26.12.2026, wydanie 0.5.1 beta. Wzorcem była wcześniejsza wersja gry n
 
 Cel: obraz na poziomie Forza Horizon 6 i co najmniej 60 FPS w 1920×1200 na laptopowej RTX 5070 (8 GB VRAM). Polecenia i narzędzia opisuje [praca.md](praca.md).
 
+Nowsze wyniki, od 0.6.0, są w [planie rozwoju](plan-rozwoju.md). Skala JAKOŚĆ z path tracingiem wynosi od 0.6.0 66,7%, a nie 60% jak w opisach poniżej.
+
 ## Ustalenia
 
 | Sprawa | Decyzja | Powód |

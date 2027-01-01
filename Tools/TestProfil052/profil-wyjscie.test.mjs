@@ -364,7 +364,7 @@ describe('widoczność komunikatów (prawdziwy screens.js na atrapie DOM)', () =
   test('menu główne: bez problemów nie ma ostrzeżenia, a numer wersji jest', () => {
     const s = open({ ui: 'real' }); const main = s.ui.build('main');
     assert.equal(main.querySelector('.profile-warning'), null);
-    assert.ok(main.querySelector('.foot').children.some((c) => c.textContent === '0.5.2 beta'));
+    assert.ok(main.querySelector('.foot').children.some((c) => c.textContent === '0.6.0 beta'));
   });
 
   test('ścieżka z "HTML" jest pokazana jako tekst, nie jako znaczniki', () => {

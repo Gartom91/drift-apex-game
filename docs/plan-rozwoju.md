@@ -37,7 +37,7 @@ W czasie zmiany menu i liczniki zostają na ekranie, a pod nimi stoi ostatni obr
 
 Po drugim przeglądzie, 1.01.2027: kamera zmieniona w tej samej pauzie staje od razu przy aucie, krople zostają na obiektywie, a po wyłączeniu PT plansza czeka najwyżej 3 s na doczytanie kształtów drzew, bo na wolnym dysku ich cienie zostawały rzadkie. Celowo przerwane przełączanie w grze wraca do RT/Lumen z komunikatem i jazda trwa dalej. Poprawka kamery i kropel nie ma osobnej próby w grze. Model M w DLSS Quality kosztuje około 1 ms GPU względem K (start Akiyamy: 112 i 101 FPS).
 
-Przed wydaniem 0.6.0: skala Quality z PT to teraz 66,7%, a nie 60%, więc trzeba poprawić README.md, README.pl.md i docs/port-ue5.md oraz zmierzyć na nowo kolumnę z PT.
+Od 0.6.0 skala Quality z PT to 66,7%, a nie 60%. README.md i README.pl.md mają nowe pomiary.
 
 - [ ] **Skala Quality:** 66,7% jako pomiar bazowy. Porównać również 75% i 80% przy aktywnym MaxQuality, tych samych kadrach i przejeździe. Wybrać najwyższą skalę, która daje zauważalnie lepszy detal i utrzymuje cel 40 FPS z PT. Bez schodzenia poniżej 66,7% dla Quality.
 
@@ -65,9 +65,9 @@ Prawdziwe okno na całym ekranie 165 Hz, generowanie klatek AUTO, 1.01.2027:
 | Trasa | Bez PT | PT |
 |---|---|---|
 | Akiyama Pass | 55 klatek z gry, 165 na ekranie | 41 klatek z gry, 165 na ekranie |
-| Neon District | 55 klatek z gry, 165 na ekranie | 42 klatki z gry, 165 na ekranie |
+| Neon District | 55 klatek z gry, 165 na ekranie | 40 klatek z gry, 161 na ekranie |
 
-W tych pomiarach każda klatka trafiała na ekran w równych odstępach. Stałe x2 z PT daje 92–103 klatki na sekundę. Wynik z PT na Neon District pochodzi sprzed dodania ludzi i zwierząt.
+Poza Neon District z PT każda klatka trafiała na ekran w równych odstępach. Stałe x2 z PT daje 92–103 klatki na sekundę. Na Neon District z PT 2% klatek stało o jedno odświeżenie dłużej. Zmiana PT trwała w oknie 1,6 s i 0,8 s.
 
 - [ ] **Cel wydajnościowy PT:** co najmniej 40 FPS bez generowania klatek na RTX 5070 Laptop GPU przy 1920×1200 i DLSS Quality 66,7%. Zachować MaxQuality i skalę przy zmianach kamery. Dążyć do czasu klatki p95 nieprzekraczającego 25 ms podczas jazdy, z Tsuyu Road jako próbą priorytetową. Optymalizować koszt sceny i path tracingu. DLAA sprawdzać jako punkt odniesienia jakości.
 

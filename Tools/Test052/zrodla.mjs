@@ -40,5 +40,5 @@ console.log('[zrodla] punkty kontrolne w UE (DriftCar.cpp/.h)');
   console.log('  UWAGA (obserwacja, nie blad testu): gdy jeden krok/klatka dopisze kilka punktow naraz (np. wjazd za kilka progow po powrocie z off), Tick wola ShowCheckpoint tylko dla ostatniego: wczesniejsze nie dostaja delty ani toastu; dzwiek jest jeden.');
 }
 console.log('[zrodla] wersja (informacyjnie)');
-const ini = src('Config/DefaultGame.ini'); check(/ProjectVersion=0\.5\.2/.test(ini), 'DefaultGame.ini nie ma 0.5.2'); check(/0\.5\.2-beta/.test(src('Tools/package-wydanie.cmd')), 'package-wydanie.cmd nie ma 0.5.2');
+const ini = src('Config/DefaultGame.ini'); check(/ProjectVersion=0\.6\.0/.test(ini), 'DefaultGame.ini nie ma 0.6.0'); check(/0\.6\.0-beta/.test(src('Tools/package-wydanie.cmd')), 'package-wydanie.cmd nie ma 0.6.0');
 console.log(`\n${fail ? 'BLEDY' : 'OK'}: ${pass} sprawdzen OK, ${fail} bledow`); process.exit(fail ? 1 : 0);

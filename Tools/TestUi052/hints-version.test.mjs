@@ -14,8 +14,8 @@ const VER = /^ProjectVersion=(\S+)$/m.exec(ini)?.[1];
 
 // ── wersja ───────────────────────────────────────────────────────────────────
 describe('numer wersji', () => {
-  test('DefaultGame.ini: ProjectVersion to X.Y.Z, tu 0.5.2', () => {
-    assert.match(VER, /^\d+\.\d+\.\d+$/); assert.equal(VER, '0.5.2');
+  test('DefaultGame.ini: ProjectVersion to X.Y.Z, tu 0.6.0', () => {
+    assert.match(VER, /^\d+\.\d+\.\d+$/); assert.equal(VER, '0.6.0');
   });
   test('Web/screens.js: WERSJA = ProjectVersion + " beta"', () => {
     const w = /const WERSJA = '([^']+)'/.exec(screens)?.[1]; assert.equal(w, `${VER} beta`);
@@ -23,7 +23,7 @@ describe('numer wersji', () => {
   test('menu.html (to, co jedzie do gry) ma tę samą wersję i żadnej innej', () => {
     const all = [...html.matchAll(/`(\d+\.\d+\.\d+) beta`/g)].map((m) => m[1]);
     assert.ok(all.length >= 1, 'nie znaleziono stałej z wersją w paczce menu'); assert.deepEqual([...new Set(all)], [VER]);
-    assert.ok(!/\b0\.5\.1 beta\b/.test(html), 'w menu.html został napis 0.5.1 beta');
+    assert.ok(!/\b0\.5\.[12] beta\b/.test(html), 'w menu.html został napis 0.5.x beta');
   });
   test('Tools/package-wydanie.cmd: nazwa folderu wydania ma tę samą wersję', () => {
     const n = [...read('Tools', 'package-wydanie.cmd').matchAll(/DRIFT-APEX-(\d+\.\d+\.\d+)-beta/g)].map((m) => m[1]);
@@ -32,22 +32,22 @@ describe('numer wersji', () => {
   test('wersja w menu nie przechodzi przez tłumaczenia (stały napis, nie klucz tabeli)', () => {
     const t = bundleTable(); assert.ok(![...t.keys()].some((k) => k.includes(VER)), 'numer wersji trafił do tabeli tłumaczeń');
   });
-  // README opisuje publiczne wydanie na GitHubie (0.5.2) i osobno migrację profilu z poprzedniego wydania (0.5.1).
+  // README opisuje publiczne wydanie na GitHubie (0.6.0) i osobno migrację profilu z poprzedniego wydania (0.5.2).
   const semver = (v) => v.split('.').map(Number); const cmp = (x, y) => { const a = semver(x), b = semver(y); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
   for (const [f, lang] of [['README.md', 'en'], ['README.pl.md', 'pl']]) {
-    describe(`${f}: publiczna wersja ${VER} i migracja z 0.5.1`, () => {
-      const t = read(f); const dl = /\*\*\[DRIFT \/\/ APEX (\d+\.\d+\.\d+) beta\]\(https:\/\/github\.com\/[^)]*\/releases\/latest\)\*\*/.exec(t); const PUB = dl?.[1]; const PREV = '0.5.1';
+    describe(`${f}: publiczna wersja ${VER} i migracja z 0.5.2`, () => {
+      const t = read(f); const dl = /\*\*\[DRIFT \/\/ APEX (\d+\.\d+\.\d+) beta\]\(https:\/\/github\.com\/[^)]*\/releases\/latest\)\*\*/.exec(t); const PUB = dl?.[1]; const PREV = '0.5.2';
       const h = lang === 'en' ? `### Moving your profile to ${VER}` : `### Przenoszenie profilu do ${VER}`;
       const at = t.indexOf(h), end = t.indexOf('\n## ', at), sec = at < 0 ? '' : t.slice(at, end < 0 ? t.length : end), rest = at < 0 ? t : t.slice(0, at) + (end < 0 ? '' : t.slice(end));
       const folders = (x) => [...new Set([...x.matchAll(/DRIFT-APEX-(\d+\.\d+(?:\.\d+)?)-beta/g)].map((m) => m[1]))];
-      test('link pobierania wskazuje /releases/latest z numerem ostatniego opublikowanego wydania, nie nowszym niż projekt', () => { assert.ok(dl, 'brak linku do wydania'); assert.equal(PUB, VER); assert.equal(PUB, '0.5.2'); assert.ok(cmp(PUB, VER) <= 0, `README obiecuje ${PUB} > ${VER}`); });
-      test('instrukcja pobrania i rozpakowania nosi tylko numer publicznego wydania (DRIFT-APEX-0.5.2-beta), spójny z linkiem', () => {
+      test('link pobierania wskazuje /releases/latest z numerem ostatniego opublikowanego wydania, nie nowszym niż projekt', () => { assert.ok(dl, 'brak linku do wydania'); assert.equal(PUB, VER); assert.equal(PUB, '0.6.0'); assert.ok(cmp(PUB, VER) <= 0, `README obiecuje ${PUB} > ${VER}`); });
+      test('instrukcja pobrania i rozpakowania nosi tylko numer publicznego wydania (DRIFT-APEX-0.6.0-beta), spójny z linkiem', () => {
         assert.ok(rest.includes(`DRIFT-APEX-${PUB}-beta`)); assert.deepEqual(folders(rest), [PUB], 'poza sekcją migracji nie ma folderów innych wydań');
         assert.deepEqual([...new Set([...t.matchAll(/APEX (\d+\.\d+\.\d+) beta/g)].map((m) => m[1]))], [PUB], 'każda nazwa wydania w opisie');
       });
       test(`sekcja przejścia na ${VER}: zasady kopiowania profilu (pierwszy poprawny profil.json, bieżąca instalacja przed starszymi, oryginał zostaje, %LOCALAPPDATA% ma pierwszeństwo, ręczne kopiowanie)`, () => {
         assert.ok(sec, h); assert.ok(sec.includes('DriftApex\\Saved\\profil.json') && sec.includes('%LOCALAPPDATA%\\DriftApex\\Saved\\profil.json'));
-        assert.deepEqual(folders(sec), [PREV], 'migracja wskazuje folder poprzedniego wydania'); assert.ok(sec.includes(lang === 'en' ? `When upgrading to ${VER}, extract the new folder alongside \`DRIFT-APEX-${PREV}-beta\`` : `Przy aktualizacji do ${VER} rozpakuj nowy folder obok \`DRIFT-APEX-${PREV}-beta\``), 'wzmianka o migracji z 0.5.1'); assert.ok((sec.match(new RegExp(VER.replace(/\./g, '\\.'), 'g')) || []).length >= 2, 'numer bieżącego wydania w sekcji');
+        assert.deepEqual(folders(sec), [PREV], 'migracja wskazuje folder poprzedniego wydania'); assert.ok(sec.includes(lang === 'en' ? `When upgrading to ${VER}, extract the new folder alongside \`DRIFT-APEX-${PREV}-beta\`` : `Przy aktualizacji do ${VER} rozpakuj nowy folder obok \`DRIFT-APEX-${PREV}-beta\``), 'wzmianka o migracji z 0.5.2'); assert.ok((sec.match(new RegExp(VER.replace(/\./g, '\\.'), 'g')) || []).length >= 2, 'numer bieżącego wydania w sekcji');
         assert.ok(lang === 'en' ? /descending version order/.test(sec) && /original stays/i.test(sec) && /takes priority/.test(sec) : /od najwyższego numeru wersji/.test(sec) && /Oryginał zostaje/.test(sec) && /pierwszeństwo/.test(sec));
       });
       test('opisana kolejność zgadza się z kodem DriftMenu::LoadProfile: istniejący profil w %LOCALAPPDATA% wygrywa, potem bieżąca instalacja, potem starsze wydania; oryginał nie jest usuwany', () => {

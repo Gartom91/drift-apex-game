@@ -243,7 +243,7 @@ describe('strona JS: kontrakt z silnikiem', () => {
     assert.match(menuJs, /quit: \(\) => call\('Leave', true\)/);
   });
   test('paczka Content/Web/menu.html jest świeża względem Web/*.js i zawiera nowy kod', () => {
-    for (const k of ['LeaveSaved', 'commitResult', 'resetRun', 'persistNow', 'profileError', '0.5.2 beta']) assert.ok(bundle.includes(k), `paczka nie zawiera "${k}": uruchom Tools/menu.mjs`);
+    for (const k of ['LeaveSaved', 'commitResult', 'resetRun', 'persistNow', 'profileError', '0.6.0 beta']) assert.ok(bundle.includes(k), `paczka nie zawiera "${k}": uruchom Tools/menu.mjs`);
     const t = (...p) => fs.statSync(path.join(ROOT, ...p)).mtimeMs;
     const newest = Math.max(t('Web', 'menu.js'), t('Web', 'screens.js'), t('Web', 'strings.js'), t('Web', 'menu.css'));
     assert.ok(t('Content', 'Web', 'menu.html') >= newest - 1, 'Content/Web/menu.html starsza niż źródła w Web/: zbuduj ponownie Tools/menu.mjs');
@@ -265,10 +265,10 @@ describe('Web/screens.js: ostrzeżenia o profilu', () => {
   });
 });
 
-describe('numer wersji 0.5.2', () => {
+describe('numer wersji 0.6.0', () => {
   test('DefaultGame.ini, screens.js i skrypt wydania mówią to samo', () => {
-    assert.match(rd('Config', 'DefaultGame.ini'), /^ProjectVersion=0\.5\.2$/m);
-    assert.match(rd('Web', 'screens.js'), /const WERSJA = '0\.5\.2 beta';/);
-    assert.match(rd('Tools', 'package-wydanie.cmd'), /DRIFT-APEX-0\.5\.2-beta/);
+    assert.match(rd('Config', 'DefaultGame.ini'), /^ProjectVersion=0\.6\.0$/m);
+    assert.match(rd('Web', 'screens.js'), /const WERSJA = '0\.6\.0 beta';/);
+    assert.match(rd('Tools', 'package-wydanie.cmd'), /DRIFT-APEX-0\.6\.0-beta/);
   });
 });

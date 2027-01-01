@@ -16,23 +16,23 @@ Darmowa gra o drifcie na Windows, zbudowana na Unreal Engine 5.8. Własna fizyka
 
 ## Pobieranie
 
-**[DRIFT // APEX 0.5.2 beta](https://github.com/Gartom91/drift-apex-game/releases/latest)**, za darmo, na 64-bitowy Windows 10 i 11.
+**[DRIFT // APEX 0.6.0 beta](https://github.com/Gartom91/drift-apex-game/releases/latest)**, za darmo, na 64-bitowy Windows 10 i 11.
 
 Gra to ok. 11,8 GB do pobrania i 13 GB na dysku, dlatego jest podzielona na siedem plików ZIP.
 
 1. Pobierz wszystkie siedem części.
-2. Rozpakuj każdą do tego samego folderu. W każdym pliku ZIP jest ten sam folder `DRIFT-APEX-0.5.2-beta`, a Windows połączy ich zawartość.
+2. Rozpakuj każdą do tego samego folderu. W każdym pliku ZIP jest ten sam folder `DRIFT-APEX-0.6.0-beta`, a Windows połączy ich zawartość.
 3. Uruchom `DriftApex.exe`.
 
 Nie ma instalatora. Program nie jest podpisany, więc Windows może pokazać ostrzeżenie przy pierwszym uruchomieniu. Gra przygotowuje shadery dla karty graficznej, dlatego pierwszy start trwa na komputerze testowym ok. minuty, a na wolniejszych procesorach dłużej. Pierwsze wczytanie każdej trasy też jest wolniejsze niż następne.
 
 **To wersja beta.** Była sprawdzana na jednym komputerze: GeForce RTX 5070 Laptop (8 GB), 64 GB pamięci, Windows 11. Na innych kartach nie była testowana. Znane braki opisuje [docs/port-ue5.md](docs/port-ue5.md).
 
-### Przenoszenie profilu do 0.5.2
+### Przenoszenie profilu do 0.6.0
 
-Przy aktualizacji do 0.5.2 rozpakuj nowy folder obok `DRIFT-APEX-0.5.1-beta`. Przy pierwszym uruchomieniu gra kopiuje pierwszy poprawny plik `DriftApex\Saved\profil.json`. Sprawdza bieżącą instalację, a potem sąsiednie foldery starszych bet od najwyższego numeru wersji. Oryginał zostaje w swoim folderze. Jeśli plik `%LOCALAPPDATA%\DriftApex\Saved\profil.json` już istnieje, ma pierwszeństwo.
+Przy aktualizacji do 0.6.0 rozpakuj nowy folder obok `DRIFT-APEX-0.5.2-beta`. Przy pierwszym uruchomieniu gra kopiuje pierwszy poprawny plik `DriftApex\Saved\profil.json`. Sprawdza bieżącą instalację, a potem sąsiednie foldery starszych bet od najwyższego numeru wersji. Oryginał zostaje w swoim folderze. Jeśli plik `%LOCALAPPDATA%\DriftApex\Saved\profil.json` już istnieje, ma pierwszeństwo.
 
-Jeśli rozpakujesz 0.5.2 w innym miejscu, przed pierwszym uruchomieniem możesz skopiować starą wersję pliku `DriftApex\Saved\profil.json` do `%LOCALAPPDATA%\DriftApex\Saved\`, o ile folder docelowy nie zawiera jeszcze profilu.
+Jeśli rozpakujesz 0.6.0 w innym miejscu, przed pierwszym uruchomieniem możesz skopiować starą wersję pliku `DriftApex\Saved\profil.json` do `%LOCALAPPDATA%\DriftApex\Saved\`, o ile folder docelowy nie zawiera jeszcze profilu.
 
 ## Trasy
 
@@ -80,20 +80,20 @@ Pierwszy drift: rozpędź się do 60 km/h, skręć, na moment zaciągnij ręczny
 
 Pięć presetów: LOW, MEDIUM, HIGH, ULTRA i REALISTIC. REALISTIC pozwala włączyć **path tracing** liczony na sprzętowych rdzeniach ray tracingu. Na kartach GeForce RTX działają NVIDIA DLSS, DLAA i DLSS Frame Generation.
 
-Średni FPS na GeForce RTX 5070 Laptop (8 GB) w 1920×1200, preset REALISTIC, DLSS JAKOŚĆ, bez generowania klatek:
+Średni FPS z czterech sekund jazdy z kamerą za autem, GeForce RTX 5070 Laptop (8 GB), 1920×1200, preset REALISTIC, DLSS JAKOŚĆ, bez generowania klatek:
 
 | Trasa | Z path tracingiem | Bez path tracingu |
 |---|---|---|
-| Akiyama Pass | 71 | 90 |
-| Neon District | 71 | 81 |
-| Alpine Reverse | 72 | 87 |
-| Red Canyon | 96 | 110 |
-| Tsuyu Road | 69 | 82 |
-| Frostbite Pass | 78 | 86 |
-| Mud Valley | 78 | 83 |
-| Endless Drift | 66 | 86 |
+| Akiyama Pass | 62 | 93 |
+| Neon District | 58 | 90 |
+| Alpine Reverse | 61 | 82 |
+| Red Canyon | 79 | 96 |
+| Tsuyu Road | 58 | 82 |
+| Frostbite Pass | 62 | 82 |
+| Mud Valley | 69 | 81 |
+| Endless Drift | 55 | 78 |
 
-W wyścigu z pięcioma rywalami i path tracingiem jest średnio 67–91 FPS. Najczęściej poniżej 60 FPS spada Tsuyu Road: ok. 9% klatek w jeździe swobodnej. Z path tracingiem DLSS liczy trochę mniej pikseli niż zwykle na tym samym poziomie (JAKOŚĆ 60% zamiast 67%).
+Inne kamery kosztują z path tracingiem więcej: w kabinie jest 53–60 FPS, a w widoku z góry na Neon District 46 FPS. Z DLSS Frame Generation w trybie AUTO i ekranem 165 Hz Neon District pokazuje ok. 160 klatek na sekundę z path tracingiem i 165 bez niego. Path tracing można włączać i wyłączać w czasie jazdy, obraz zatrzymuje się wtedy na ok. 1–3 s.
 
 ## Języki
 
@@ -109,6 +109,6 @@ Kształt tras i część tekstur skrypty czytają z danych wcześniejszego proto
 
 ## Zasoby i licencje
 
-Tekstury, skanowane modele i nieba HDR: [Poly Haven](https://polyhaven.com), CC0. Silnik: Unreal Engine 5, Epic Games. Kroje pisma: Saira Condensed i Barlow Condensed, SIL Open Font License 1.1. Wersja na Windows zawiera biblioteki NVIDIA DLSS, rozpowszechniane na licencji NVIDIA RTX SDKs License. NVIDIA i DLSS są znakami towarowymi NVIDIA Corporation. Unreal jest znakiem towarowym Epic Games, Inc. w Stanach Zjednoczonych i innych krajach. Pełne teksty licencji są w pliku `LICENCJE.txt` obok gry.
+Tekstury, skanowane modele i nieba HDR: [Poly Haven](https://polyhaven.com), CC0. Ludzie: Microsoft Rocketbox, MIT, a część odruchów z bazy nagrań ruchu CMU (mocap.cs.cmu.edu). Zwierzęta: Microsoft Rocketbox i Quaternius oraz modele, których autorami są Alexei Ostapenko, FourthGreen, PixelMannen, tomkranis, AsoboStudio i scurest, CC BY 4.0 lub CC0, po przeróbkach. Silnik: Unreal Engine 5, Epic Games. Kroje pisma: Saira Condensed i Barlow Condensed, SIL Open Font License 1.1. Wersja na Windows zawiera biblioteki NVIDIA DLSS, rozpowszechniane na licencji NVIDIA RTX SDKs License. NVIDIA i DLSS są znakami towarowymi NVIDIA Corporation. Unreal jest znakiem towarowym Epic Games, Inc. w Stanach Zjednoczonych i innych krajach. Pełne teksty licencji są w pliku `LICENCJE.txt` obok gry.
 
 Wszystkie auta, marki i miejsca w grze są zmyślone.

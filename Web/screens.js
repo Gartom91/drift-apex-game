@@ -2,7 +2,7 @@
 import { UI, MODES } from '@game/ui/ui.js'; import { T, localize } from '@game/i18n/index.js'; import { fmtInt } from '@game/core/util.js';
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
 /** Numer wydania w menu głównym; ten sam jest w ProjectVersion w Config/DefaultGame.ini. */
-const WERSJA = '0.5.2 beta';
+const WERSJA = '0.6.0 beta';
 export class Screens extends UI {
   r_main(s) {
     super.r_main(s);

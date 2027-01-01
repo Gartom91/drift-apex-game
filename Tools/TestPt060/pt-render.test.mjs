@@ -35,7 +35,7 @@ describe('PT-08..15: przejście PT, timeouty, cvary, pauza, gałka, restart, CEF
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const put = (f, t) => fs.writeFileSync(path.join(dir, f), '﻿' + t);
   for (const f of ['stubs.h', 'menu_stub.h', 'cases.cpp']) put(f, fs.readFileSync(path.join(HERE, f), 'utf8').replace(/^﻿/, ''));
-  const warm = [/static constexpr int32 WarmCabin = \d+, WarmFrames = \d+;/, /static constexpr int32 SettleFrames = \d+;/, /static constexpr double ShapesLimit = [\d.]+;/].map((r) => r.exec(src('DriftMenu.h'))?.[0]); assert.ok(warm.every(Boolean), 'brak stałych rozgrzewki w DriftMenu.h'); put('warm.gen.h', warm.join('\n') + '\n');
+  const warm = [/static constexpr int32 WarmCabin = \d+; static constexpr int32 WarmFrames = \d+;/, /static constexpr int32 SettleFrames = \d+;/, /static constexpr double ShapesLimit = [\d.]+;/].map((r) => r.exec(src('DriftMenu.h'))?.[0]); assert.ok(warm.every(Boolean), 'brak stałych rozgrzewki w DriftMenu.h'); put('warm.gen.h', warm.join('\n') + '\n');
   const settings = /^struct FDriftSettings \{.*\};$/m.exec(src('DriftModel.h'))?.[0]; assert.ok(settings, 'brak FDriftSettings w DriftModel.h');
   put('CoreMinimal.h', `#pragma once\n#include "stubs.h"\n${settings}\n`);
   put('DriftQuality.h', src('DriftQuality.h'));

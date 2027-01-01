@@ -82,7 +82,7 @@ Część skryptów zakłada, że projekt leży w `C:\UE5\DriftApex`.
 - Plików w `Shaders/Mat` nie zmienia się ręcznie, tworzy je `Tools/shaders.mjs`. Własne shadery leżą wprost w `Shaders`.
 - Zmianę materiału ogląda się najszybciej bez pakowania: `bash Tools/try.sh <nazwa> <metr trasy> "drift.Eye <s;bok;wysokość;s celu;bok celu;wysokość celu;kąt>|…" -DriftTrack=<trasa> -DriftPt`. Pierwsze uruchomienie po zmianie kompiluje shadery ok. 1–2 minut, a pełna paczka to 15–40 minut.
 - Zmiana w `Shaders/Dax.ush` kompiluje od nowa wszystkie materiały. Nawierzchnie mają własne pliki: `Podloze.ush`, `CoverGround.ush`, `CoverMud.ush`, `CoverSnow.ush`.
-- Po `-Only=trees` trzeba uruchomić `-Only=join`.
+- Po `-Only=trees` trzeba uruchomić `-Only=join`, a potem `-Only=zgory` (drzewa `*_cut`, widok z góry) i `-Only=promienie` (drzewa `*_pt`, path tracing w każdej kamerze). Gęstość koron z path tracingiem ustala `Tris` w `UDriftImportCommandlet::Trees`; na próbę: `bash Tools/ue.sh promienie -run=DriftImport -Only=promienie "-Tree=fir_*" -Tris=2 -nullrhi` podwaja liczbę trójkątów.
 - `r.RayTracing.Nanite.Mode 2` zawiesza kartę graficzną.
 - Pomiar FPS ma sens dopiero po skompilowaniu shaderów. Gra czeka na to na ekranie ładowania.
 - Generowanie klatek włącza się od następnego uruchomienia gry. Wybór jest w `Saved\klatki.txt`.

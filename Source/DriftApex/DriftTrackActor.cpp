@@ -83,20 +83,21 @@ UMaterialInterface* FDriftTheme::Material(const TCHAR* Name) const
 }
 void ADriftTrackActor::Cutaway(bool bTop, const FVector& Car)
 {
-	const double T0 = FPlatformTime::Seconds(); const bool bNow = !bPlan; if (!bPlan) // wszystko, co się wczytuje i szuka, dzieje się raz, na ekranie ładowania
+	const double T0 = FPlatformTime::Seconds(); const bool bMode = bRenderPt != bPlanPt, bNow = !bPlan || bMode; if (!bPlan) // wszystko, co się wczytuje i szuka, dzieje się raz, na ekranie ładowania
 	{
-		bPlan = true; TMap<UObject*, UObject*> Seen; TInlineComponentArray<UPrimitiveComponent*> L(this); const auto Pair = [&](UObject* A, const FString& P) -> UObject* { if (UObject** Q = Seen.Find(A)) return *Q; UObject* B = FPackageName::DoesPackageExist(P) ? LoadObject<UObject>(nullptr, *(P + TEXT(".") + FPaths::GetBaseFilename(P))) : nullptr; if (B) CutKeep.Add(B); if (FParse::Param(FCommandLine::Get(), TEXT("DriftCuts"))) UE_LOG(LogDrift, Display, TEXT("Zanikanie: %s -> %s"), *GetNameSafe(A), *GetNameSafe(B)); return Seen.Add(A, B); };
+		bPlan = true; TMap<FString, UObject*> Seen; TInlineComponentArray<UPrimitiveComponent*> L(this); const auto Pair = [&](UObject* A, const FString& P) -> UObject* { if (UObject** Q = Seen.Find(P)) return *Q; UObject* B = FPackageName::DoesPackageExist(P) ? LoadObject<UObject>(nullptr, *(P + TEXT(".") + FPaths::GetBaseFilename(P))) : nullptr; if (B) CutKeep.Add(B); if (FParse::Param(FCommandLine::Get(), TEXT("DriftCuts"))) UE_LOG(LogDrift, Display, TEXT("Zanikanie: %s -> %s"), *GetNameSafe(A), *GetNameSafe(B)); return Seen.Add(P, B); }; const bool bRays = FDriftQuality::SupportsPathTracing();
 		for (UPrimitiveComponent* C : L)
 		{
-			if (UInstancedStaticMeshComponent* T = Cast<UInstancedStaticMeshComponent>(C)) if (UStaticMesh* S = T->GetStaticMesh()) if (const FString P = S->GetOutermost()->GetName(); P.StartsWith(TEXT("/Game/Drift/trees/"))) if (UObject* B = Pair(S, P + TEXT("_cut"))) Plan.Add({C, -1, S, B});
+			if (UInstancedStaticMeshComponent* T = Cast<UInstancedStaticMeshComponent>(C)) if (UStaticMesh* S = T->GetStaticMesh()) if (const FString P = S->GetOutermost()->GetName(); P.StartsWith(TEXT("/Game/Drift/trees/"))) if (UObject* B = Pair(S, P + TEXT("_cut"))) Plan.Add({C, -1, S, B, 0, bRays ? Pair(S, P + TEXT("_pt")) : nullptr});
 			for (int32 I = 0; I < C->GetNumMaterials(); I++) if (UMaterialInterface* M = C->GetMaterial(I); M && !M->IsA<UMaterialInstanceDynamic>()) if (const FString N = M->GetName(), P = M->GetOutermost()->GetName(); N.StartsWith(TEXT("M_")) && P.StartsWith(TEXT("/Game/Drift/Materials"))) if (UObject* B = Pair(M, FPaths::GetPath(P) / (TEXT("MF_") + N.RightChop(2)))) Plan.Add({C, I, M, B});
 		}
 		UE_LOG(LogDrift, Display, TEXT("Widok z góry: %d powierzchni może zanikać, przygotowanie %.0f ms"), Plan.Num(), (FPlatformTime::Seconds() - T0) * 1000);
 	}
-	if (bTop != bThin) { bThin = bTop; PlanAt = 0; if (SampleAt < Plan.Num() * 2) SampleAt = 0; for (FPlan& Q : Plan) if (const UPrimitiveComponent* C = Q.C.Get()) Q.Far = C->Bounds.GetBox().ComputeSquaredDistanceToPoint(Car); Plan.Sort([](const FPlan& A, const FPlan& B) { return A.Far < B.Far; }); }
+	// promienie nie widzą wokseli, więc przy path tracingu każda kamera dostaje osobny komplet drzew (*_pt) z pełnymi koronami
+	if (bTop != bThin || bMode) { bThin = bTop; bPlanPt = bRenderPt; PlanAt = 0; if (SampleAt < Plan.Num() * 2) SampleAt = 0; for (FPlan& Q : Plan) if (const UPrimitiveComponent* C = Q.C.Get()) Q.Far = C->Bounds.GetBox().ComputeSquaredDistanceToPoint(Car); Plan.Sort([](const FPlan& A, const FPlan& B) { return A.Far < B.Far; }); }
 	for (; PlanAt < Plan.Num(); PlanAt++) // w czasie jazdy najwyżej milisekunda na klatkę, od najbliższych
 	{
-		if (!bNow && PlanAt % 8 == 0 && FPlatformTime::Seconds() - T0 > .001) return; const FPlan& Q = Plan[PlanAt]; UPrimitiveComponent* C = Q.C.Get(); if (!C) continue; UObject* To = bThin ? Q.Cut : Q.Own;
+		if (!bNow && PlanAt % 8 == 0 && FPlatformTime::Seconds() - T0 > .001) return; const FPlan& Q = Plan[PlanAt]; UPrimitiveComponent* C = Q.C.Get(); if (!C) continue; UObject* To = bPlanPt && Q.Ray ? Q.Ray : bThin ? Q.Cut : Q.Own;
 		if (Q.Slot >= 0) { C->SetMaterial(Q.Slot, CastChecked<UMaterialInterface>(To)); continue; } UStaticMeshComponent* T = CastChecked<UStaticMeshComponent>(C); TArray<UMaterialInterface*> Was = T->GetMaterials(); T->SetStaticMesh(CastChecked<UStaticMesh>(To)); for (int32 I = 0; I < Was.Num(); I++) if (T->GetMaterial(I) != Was[I]) T->SetMaterial(I, Was[I]);
 	}
 }

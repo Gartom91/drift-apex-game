@@ -41,7 +41,7 @@ private:
 	TSharedPtr<SBorder> RenderCover;
 	FDelegateHandle RenderPresent;
 	TOptional<int32> PreviousNonBlocking;
-	/** Klatki rozgrzewki nowego trybu pod planszą: najpierw widok z kabiny, potem widok gracza, aż obraz się złoży. */ static constexpr int32 WarmCabin = 10, WarmFrames = 22; int32 RenderWarm = 0;
+	/** Klatki rozgrzewki nowego trybu pod planszą: najpierw widok z kabiny, potem widok gracza, aż obraz się złoży. */ static constexpr int32 WarmCabin = 10; static constexpr int32 WarmFrames = 22; int32 RenderWarm = 0;
 	/** Po wyłączeniu path tracingu: tyle klatek z rzędu bez doczytywania kształtów, zanim cienie zostaną w pamięci, ale nie dłużej niż ShapesLimit sekund. */ static constexpr int32 SettleFrames = 3; static constexpr double ShapesLimit = 3.; int32 RenderSettled = 0;
 	double RenderRequestedAt = 0, RenderAppliedAt = 0, RenderApplyMs = 0, RenderLongestMs = 0;
 	double RenderTickAt = 0, RenderStalledFor = 0;

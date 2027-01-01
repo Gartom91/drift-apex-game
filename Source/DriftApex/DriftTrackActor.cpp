@@ -18,16 +18,53 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
-void ADriftTrackActor::Leaves(bool bShow) { if (bShow == bLeaves || FDriftQuality::PathTracing()) return; bLeaves = bShow; for (UInstancedStaticMeshComponent* C : Trees) if (C) C->SetVisibleInRayTracing(bShow); }
+void ADriftTrackActor::SetFoliageRender(const FFoliageRender& F, bool bPt, bool bLeafRays)
+{
+	if (F.bFreezeWpo) F.Component->SetEvaluateWorldPositionOffset(!bPt);
+	if (F.bSkipIndirect) F.Component->SetAffectDynamicIndirectLighting(!bPt);
+	const bool bTrace = F.Rays == EFoliageRays::Always
+		|| (F.Rays == EFoliageRays::LumenOrPathTracing && (bPt || bLeafRays))
+		|| (F.Rays == EFoliageRays::PathTracingOnly && bPt);
+	F.Component->SetVisibleInRayTracing(bTrace);
+}
+void ADriftTrackActor::RenderMode(bool bPt, bool bLeafRays, const FVector& Eye)
+{
+	if (bPt == bRenderPt)
+	{
+		if (bLeafRays != bLeaves)
+			for (const FFoliageRender& F : Foliage)
+				if (F.Rays == EFoliageRays::LumenOrPathTracing) F.Component->SetVisibleInRayTracing(bLeafRays);
+		bLeaves = bLeafRays;
+		return;
+	}
+	bRenderPt = bPt;
+	bLeaves = bLeafRays;
+	Forest.Reset(); // wychylenia z poprzedniego trybu; następny krok wiatru ustawi drzewa od nowa
+	Forest.bPathTracing = bPt;
+	Plants.RenderMode(bPt);
+	for (FWood& Wood : Woods)
+	{
+		if (Wood.Rays) Wood.C->SetAffectDynamicIndirectLighting(true);
+		Wood.Rays = 0;
+	}
+	for (FTuft& Tuft : Tufts) Tuft.bOn = false;
+	for (const FFoliageRender& F : Foliage) SetFoliageRender(F, bPt, bLeafRays);
+	WoodAt = TuftAt = LampAt = -1;
+	Rays(Eye);
+	Lights(Eye);
+	Life.RenderMode(bPt);
+	Traffic.RenderMode(bPt);
+}
 // drift.Rays <nazwy po przecinku>: wyjmuje podane siatki z obliczeń promieni (do mierzenia kosztów)
 static FAutoConsoleCommandWithWorldAndArgs CmdRays(TEXT("drift.Rays"), TEXT("Siatki niewidoczne dla promieni, np. grass*;fir_*"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& A, UWorld* W) { if (!A.Num()) return; TArray<FString> L; A[0].ParseIntoArray(L, TEXT(";")); int32 N = 0; int64 T = 0; for (TActorIterator<ADriftTrackActor> It(W); It; ++It) { TArray<UStaticMeshComponent*> C; It->GetComponents(C); for (UStaticMeshComponent* K : C) if (K->GetStaticMesh()) for (const FString& Q : L) if (K->GetStaticMesh()->GetName().MatchesWildcard(Q.Replace(TEXT("+"), TEXT("")))) { K->SetVisibleInRayTracing(Q[0] == TEXT('+')); /* „+nazwa” z powrotem pokazuje siatkę promieniom */ const auto* I = Cast<UInstancedStaticMeshComponent>(K); const int32 M = I ? I->GetInstanceCount() : 1; N += M; T += int64(M) * K->GetStaticMesh()->GetNumTriangles(0); break; } } UE_LOG(LogDrift, Display, TEXT("Promienie omijają %s: %d sztuk, %lld tys. trójkątów"), *A[0], N, T / 1000); }));
 void ADriftTrackActor::Lights(const FVector& Eye)
 {
 	const int32 N = Lamps.Num(); if (!N) return; const FVector2D E(Eye); if (LampAt >= 0 && FVector2D::Distance(E, LampEye) > 3000) LampAt = -1; /* nowe miejsce kamery: wszystkie naraz */ LampEye = E; const int32 Look = LampAt < 0 ? N : FMath::Min(N, 220); if (LampAt < 0) LampAt = 0;
-	for (int32 I = 0; I < Look; I++) { FLamp& L = Lamps[LampAt]; LampAt = (LampAt + 1) % N; const float K = FMath::Clamp(float((L.Far - FVector2D::Distance(E, L.At)) / (L.Far * .3)), 0.f, 1.f), To = FMath::RoundToFloat(K * 12) / 12; if (To == L.On) continue; if ((To > 0) != (L.On > 0)) L.P->SetVisibility(To > 0); if (To > 0) L.P->SetIntensity(L.Power * To); L.On = To; }
+	for (int32 I = 0; I < Look; I++) { FLamp& L = Lamps[LampAt]; LampAt = (LampAt + 1) % N; const float K = bRenderPt && L.bRasterOnly ? 0.f : FMath::Clamp(float((L.Far - FVector2D::Distance(E, L.At)) / (L.Far * .3)), 0.f, 1.f), To = FMath::RoundToFloat(K * 12) / 12; if (To == L.On) continue; if ((To > 0) != (L.On > 0)) L.P->SetVisibility(To > 0); if (To > 0) L.P->SetIntensity(L.Power * To); L.On = To; }
 }
 void ADriftTrackActor::Rays(const FVector& Eye)
 {
+	if (!bRenderPt) return;
 	// odbite promienie nie szukają dalekich drzew: ich światło i tak nie dociera do okolicy auta, a sam obraz i cienie zostają
 	if (const int32 M = Woods.Num(); M && (Thrift & 6))
 	{
@@ -94,7 +131,10 @@ bool ADriftTrackActor::Build(const FString& Track, const drift::Route* Way)
 	if (FString J; !FParse::Param(FCommandLine::Get(), TEXT("DriftOldGrass")) && FFileHelper::LoadFileToString(J, *(FPaths::ProjectContentDir() / TEXT("Drift/grass.json")))) { TSharedPtr<FJsonObject> O; if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(J), O) && O) for (const auto& K : O->Values) { const TSharedPtr<FJsonObject> G = K.Value->AsObject(); for (const TSharedPtr<FJsonValue>& V : G->GetArrayField(TEXT("list"))) { const FString N = V->AsString(); if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Drift/grass/%s.%s"), *N, *N))) Kinds.FindOrAdd(FString(K.Key)).Add({M, G->GetNumberField(TEXT("h")) * 100, {}, {}, int32(G->GetNumberField(TEXT("end"))), G->GetNumberField(TEXT("own")) > 0, G->GetNumberField(TEXT("shadow")) > 0}); else Missing++; } } }
 	const auto Species = [&](const FString& Mesh) -> TArray<FTree>* { FString K = Mesh; int32 U; if (K.FindLastChar('_', U)) K.LeftInline(U); while (K.Len() && FChar::IsDigit(K[K.Len() - 1])) K.LeftChopInline(1); return Kinds.Find(K); };
 	// las, trawa, głazy, słupki: instancje z kolorem w trzech liczbach
-	const bool bPt = FDriftQuality::PathTracing(); const float Keep = FDriftQuality::Plants();
+	const bool bPt = FDriftQuality::PathTracing(), bCanPt = FDriftQuality::SupportsPathTracing();
+	bRenderPt = Forest.bPathTracing = Plants.bRays = bPt;
+	bLeaves = FDriftQuality::LeafRays();
+	const float Keep = FDriftQuality::Plants();
 	for (const TSharedPtr<FJsonValue>& V : H->GetArrayField(TEXT("inst")))
 	{
 		const TSharedPtr<FJsonObject> O = V->AsObject(); const FString Kind = O->GetStringField(TEXT("kind")); bool bRock = false; UStaticMesh* M = Mesh(O->GetStringField(TEXT("mesh"))); if (!M) continue; const int32 N = O->GetIntegerField(TEXT("n"));
@@ -116,33 +156,51 @@ bool ADriftTrackActor::Build(const FString& Track, const drift::Route* Way)
 		const float* A = F.At<float>(int64(O->GetNumberField(TEXT("o")))); const uint8* K = O->HasField(TEXT("c")) ? F.At<uint8>(int64(O->GetNumberField(TEXT("c")))) : nullptr;
 		for (int32 I = 0; I < N; I++, A += 12) { C->PerInstanceSMData[I].Transform = FMatrix(FVector(A[0], A[1], A[2]), FVector(A[3], A[4], A[5]), FVector(A[6], A[7], A[8]), FVector(A[9], A[10], A[11])); const FVector3f Q = K ? FDaxFile::Colour(K + I * 4) : FVector3f(1, 1, 1); for (int32 J = 0; J < 3; J++) C->PerInstanceSMCustomData[I * 3 + J] = Q[J]; if (O->GetStringField(TEXT("mesh")).StartsWith(TEXT("ul_wiadukt"))) Decks.Add(FTransform(C->PerInstanceSMData[I].Transform)); }
 		const bool Small = Kind == TEXT("grass") || Kind == TEXT("fern") || Kind == TEXT("shrub") || Kind == TEXT("leafs"), Far = Kind == TEXT("far");
-		if (Small) { const int32 End = Kind == TEXT("grass") ? 9000 : Kind == TEXT("leafs") ? 6000 : 16000; C->SetCullDistances(End * 3 / 4, End); C->LDMaxDrawDistance = End + 14000; C->SetCastShadow(Kind != TEXT("grass") && Kind != TEXT("leafs")); C->bCastContactShadow = true; C->SetVisibleInRayTracing(bPt); if (bPt && (Thrift & 1)) C->bAffectDynamicIndirectLighting = false; }
-		// liście nie mają zapisanego oświetlenia dla Lumena: promień trafiający w liść oddaje czerń, więc korony gasną; cień i odbicia ekranowe zostają
-		if (Kind == TEXT("leaf") || Kind == TEXT("fir")) C->SetVisibleInRayTracing(bPt);
-		if (Far) { C->SetCastShadow(false); C->SetVisibleInRayTracing(bPt); } C->WorldPositionOffsetDisableDistance = Small ? 5000 : 9000; if (bPt && (Small || Kind == TEXT("leaf") || Kind == TEXT("fir") || Kind == TEXT("plant"))) C->SetEvaluateWorldPositionOffset(false);
+		if (Small) { const int32 End = Kind == TEXT("grass") ? 9000 : Kind == TEXT("leafs") ? 6000 : 16000; C->SetCullDistances(End * 3 / 4, End); C->LDMaxDrawDistance = End + 14000; C->SetCastShadow(Kind != TEXT("grass") && Kind != TEXT("leafs")); C->bCastContactShadow = true; }
+		if (Far) C->SetCastShadow(false);
+		C->WorldPositionOffsetDisableDistance = Small ? 5000 : 9000;
+		const bool bFallbackLeaf = Kind == TEXT("leaf") || Kind == TEXT("fir");
+		const bool bPtOnly = Small || Far || bFallbackLeaf;
+		if (bPtOnly || Kind == TEXT("plant"))
+		{
+			// Liście bez danych Lumena zostają poza jego sceną promieni.
+			const EFoliageRays Rays = bPtOnly ? EFoliageRays::PathTracingOnly : EFoliageRays::Always;
+			const FFoliageRender& Render = Foliage.Add_GetRef({C, Rays, !Far, Small && (Thrift & 1)});
+			SetFoliageRender(Render, bPt, bLeaves);
+		}
 		// wiatr nie odświeża cieni: inaczej silnik co klatkę rysuje cień całego lasu od nowa (11 ms zamiast ok. 1 ms)
 		C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static; C->RegisterComponent();
 	}
-	Plants.bRays = bPt; bLeaves = FDriftQuality::LeafRays();
 	// las w kwadratach: kołysze się tylko okolica auta, więc silnik odświeża kilka małych grup, a nie wszystkie drzewa trasy naraz
 	double Square = 9600; FParse::Value(FCommandLine::Get(), TEXT("DriftSquare="), Square); if (Square > 0) for (auto& K : Kinds) if (K.Key != TEXT("log"))
 	{
-		TArray<FTree> Cut; for (FTree& Q : K.Value) { if (Q.End && !bPt) { Cut.Add(MoveTemp(Q)); continue; } const double Side = Q.End ? 4800 : Square; /* przy śledzeniu ścieżek także trawa: promienie widzą tylko okolicę auta */ TMap<FIntPoint, int32> In; for (int32 I = 0; I < Q.At.Num(); I++) { const FVector P = Q.At[I].GetLocation(); const FIntPoint Key(FMath::FloorToInt32(P.X / Side), FMath::FloorToInt32(P.Y / Side)); int32* At = In.Find(Key); if (!At) { At = &In.Add(Key, Cut.Num()); FTree& N = Cut.AddDefaulted_GetRef(); N.Mesh = Q.Mesh; N.Height = Q.Height; N.End = Q.End; N.bOwn = Q.bOwn; N.bShadow = Q.bShadow; } Cut[*At].At.Add(Q.At[I]); Cut[*At].Tint.Add(Q.Tint[I]); } } K.Value = MoveTemp(Cut);
+		TArray<FTree> Cut; for (FTree& Q : K.Value) { if (Q.End && !bCanPt) { Cut.Add(MoveTemp(Q)); continue; } const double Side = Q.End ? 4800 : Square; /* przy śledzeniu ścieżek także trawa: promienie widzą tylko okolicę auta */ TMap<FIntPoint, int32> In; for (int32 I = 0; I < Q.At.Num(); I++) { const FVector P = Q.At[I].GetLocation(); const FIntPoint Key(FMath::FloorToInt32(P.X / Side), FMath::FloorToInt32(P.Y / Side)); int32* At = In.Find(Key); if (!At) { At = &In.Add(Key, Cut.Num()); FTree& N = Cut.AddDefaulted_GetRef(); N.Mesh = Q.Mesh; N.Height = Q.Height; N.End = Q.End; N.bOwn = Q.bOwn; N.bShadow = Q.bShadow; } Cut[*At].At.Add(Q.At[I]); Cut[*At].Tint.Add(Q.Tint[I]); } } K.Value = MoveTemp(Cut);
 	}
 	for (auto& K : Kinds) for (FTree& Q : K.Value)
 	{
 		if (!Q.At.Num()) continue; UInstancedStaticMeshComponent* C = Q.End || K.Key == TEXT("log") ? NewObject<UInstancedStaticMeshComponent>(this) : NewObject<UDriftForest>(this); Common(C); if (K.Key == TEXT("log")) Fallen.Add(C); else if (!Q.End) Trees.Add(C); C->SetStaticMesh(Q.Mesh); const int32 Nf = Q.End ? 3 : FDriftPlants::Floats; C->NumCustomDataFloats = Nf; C->PerInstanceSMData.SetNumUninitialized(Q.At.Num()); C->PerInstanceSMCustomData.SetNumZeroed(Q.At.Num() * Nf); for (int32 I = 0; I < Q.At.Num(); I++) { C->PerInstanceSMData[I].Transform = Q.At[I].ToMatrixWithScale(); for (int32 J = 0; J < 3; J++) C->PerInstanceSMCustomData[I * Nf + J] = Q.Tint[I][J]; }
-		if (!Q.End && K.Key != TEXT("log")) { const FVector E = Q.Mesh->GetBounds().BoxExtent; const bool bBush = K.Key == TEXT("bush") || K.Key == TEXT("tall") || K.Key == TEXT("low"); for (int32 I = 0; I < Q.At.Num(); I++) { const double Sc = Q.At[I].GetScale3D().X, H = Q.Height * Sc / 100; if (H > 3.2 || bPt || (bBush && H > .45)) Forest.Add(CastChecked<UDriftForest>(C), I, Q.At[I], H, bBush || H <= 3.2); Plants.Add(C, I, Q.At[I], H, FMath::Min(E.X, E.Y) * Sc / 100 * (bBush || K.Key == TEXT("fir") ? .72 : .4), bBush ? FDriftPlants::Bush : H >= 4.75 ? FDriftPlants::Tree : K.Key == TEXT("dead") ? FDriftPlants::Dry : FDriftPlants::Young); } }
+		if (!Q.End && K.Key != TEXT("log")) { const FVector E = Q.Mesh->GetBounds().BoxExtent; const bool bBush = K.Key == TEXT("bush") || K.Key == TEXT("tall") || K.Key == TEXT("low"); for (int32 I = 0; I < Q.At.Num(); I++) { const double Sc = Q.At[I].GetScale3D().X, H = Q.Height * Sc / 100; const bool bPtOnly = H <= 3.2 && !(bBush && H > .45); if (!bPtOnly || bCanPt) Forest.Add(CastChecked<UDriftForest>(C), I, Q.At[I], H, bBush || H <= 3.2, bPtOnly); Plants.Add(C, I, Q.At[I], H, FMath::Min(E.X, E.Y) * Sc / 100 * (bBush || K.Key == TEXT("fir") ? .72 : .4), bBush ? FDriftPlants::Bush : H >= 4.75 ? FDriftPlants::Tree : K.Key == TEXT("dead") ? FDriftPlants::Dry : FDriftPlants::Young); } }
 		if (Theme.Id != TEXT("akiyama")) for (int32 I = 0; I < C->GetNumMaterials(); I++) if (UMaterialInterface* M = C->GetMaterial(I)) { FString N = M->GetName(); if (N.RemoveFromStart(TEXT("M_"))) if (UMaterialInterface* Own = Theme.Material(*N); Own && Own != M) C->SetMaterial(I, Own); }
 		if (Q.End) { C->SetCullDistances(Q.End * 3 / 4, Q.End); C->SetCastShadow(Q.bShadow); C->bCastContactShadow = true; }
-		C->SetVisibleInRayTracing((bPt || bLeaves) && !Q.End); if (bPt) { C->SetEvaluateWorldPositionOffset(false); /* promienie widzą liście bez drgań materiału, więc wektory ruchu też muszą być bez nich */ if (Q.End) { FBox Bx(ForceInit); for (const FTransform& X : Q.At) Bx += X.GetLocation(); Tufts.Add({C, Bx, false}); if (Thrift & 1) C->bAffectDynamicIndirectLighting = false; } else if (K.Key != TEXT("log")) { FBox Bx(ForceInit); for (const FTransform& X : Q.At) Bx += X.GetLocation(); Woods.Add({C, Bx, 0}); } } C->WorldPositionOffsetDisableDistance = Q.End ? 4000 : 6000; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static; if (C->IsA<UDriftForest>()) { C->SetMobility(EComponentMobility::Movable); C->SetHasPerInstancePrevTransforms(true); } C->RegisterComponent();
+		// Promienie widzą rośliny bez drgań materiału, więc PT potrzebuje też nieskorygowanych wektorów ruchu.
+		const EFoliageRays Rays = Q.End ? EFoliageRays::NearCamera : EFoliageRays::LumenOrPathTracing;
+		const FFoliageRender& Render = Foliage.Add_GetRef({C, Rays, true, Q.End && (Thrift & 1)});
+		SetFoliageRender(Render, bPt, bLeaves);
+		if (bCanPt && (Q.End || K.Key != TEXT("log")))
+		{
+			FBox Bounds(ForceInit);
+			for (const FTransform& X : Q.At) Bounds += X.GetLocation();
+			if (Q.End) Tufts.Add({C, Bounds, false});
+			else Woods.Add({C, Bounds, 0});
+		}
+		C->WorldPositionOffsetDisableDistance = Q.End ? 4000 : 6000; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static; if (C->IsA<UDriftForest>()) { C->SetMobility(EComponentMobility::Movable); C->SetHasPerInstancePrevTransforms(true); } C->RegisterComponent();
 	}
 	// noc: barwy świateł z sky_<motyw>.json; neonSat to nasycenie szyldów, street to barwa latarni i siła przebarwienia
 	double Pure = 1, Shine = 1; FLinearColor Post(1, 1, 1, 0); if (FString J; Theme.bNight && FFileHelper::LoadFileToString(J, *(FPaths::ProjectContentDir() / TEXT("Drift/sky_") + Theme.Id + TEXT(".json")))) { TSharedPtr<FJsonObject> O; if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(J), O) && O) { O->TryGetNumberField(TEXT("neonSat"), Pure); O->TryGetNumberField(TEXT("star"), Shine); const TArray<TSharedPtr<FJsonValue>>* A = nullptr; if (O->TryGetArrayField(TEXT("street"), A) && A->Num() > 3) Post = FLinearColor((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber(), (*A)[3]->AsNumber()); } }
 	for (const TSharedPtr<FJsonValue>& V : T->GetArrayField(TEXT("lamps")))
 	{
-		const TArray<TSharedPtr<FJsonValue>>& L = V->AsArray(); if (L[6]->AsNumber() < 0) { Vents.Add(Vec(L)); continue; } if ((Thrift & 8) && bPt && Theme.bNight && L[6]->AsNumber() < 45) continue; /* promienie same trafiają w świecące szyldy i witryny, więc ich małe lampy zastępcze liczyłyby to światło drugi raz */ const bool bStreet = Theme.bNight && L[6]->AsNumber() > 160; UPointLightComponent* P = bStreet ? NewObject<USpotLightComponent>(this) : NewObject<UPointLightComponent>(this); if (bStreet) { USpotLightComponent* S = CastChecked<USpotLightComponent>(P); S->SetInnerConeAngle(38); S->SetOuterConeAngle(76); S->SetRelativeRotation(FRotator(-90, 0, 0)); } /* latarnia świeci w dół, a nie we wszystkie strony */ P->SetupAttachment(RootComponent); P->SetMobility(Theme.bNight ? EComponentMobility::Movable : EComponentMobility::Stationary); P->SetRelativeLocation(Vec(L)); FLinearColor Lc(L[3]->AsNumber(), L[4]->AsNumber(), L[5]->AsNumber()); if (Theme.bNight) { if (bStreet) Lc = FMath::Lerp(Lc, FLinearColor(Post.R, Post.G, Post.B), Post.A); else { const float G = FMath::Max3(Lc.R, Lc.G, Lc.B) * .80f; Lc = FMath::Lerp(FLinearColor(G, G * .97f, G * .92f), Lc, float(Pure)); } } P->SetLightColor(Lc); if (bStreet && Shine > 0) Stars.Add({Vec(L) + FVector(0, 0, 6), Lc * float(Shine)});
-		P->SetIntensityUnits(ELightUnits::Candelas); P->SetIntensity(L[6]->AsNumber() * (bStreet ? 1.3 : 1)); P->SetAttenuationRadius(L[7]->AsNumber() * (bStreet ? 130 : 100)); P->SetSourceRadius(bStreet ? 14 : Theme.bNight ? (L[6]->AsNumber() < 60 ? 5 : 40) : 0); if (Theme.bNight && !bStreet) P->SetSpecularScale(L[6]->AsNumber() < 60 ? .12f : .35f); /* w kałuży odbija się sama oprawa albo neon, a nie biała kula */ P->SetVolumetricScatteringIntensity(bStreet ? 1.f : .35f); P->SetCastShadows(Theme.bNight); P->RegisterComponent(); if (Theme.bNight) { const FVector Q = P->GetComponentLocation(); Lamps.Add({P, FVector2D(Q), P->Intensity, bStreet ? 60000.f : 30000.f, 1.f}); }
+		const TArray<TSharedPtr<FJsonValue>>& L = V->AsArray(); if (L[6]->AsNumber() < 0) { Vents.Add(Vec(L)); continue; } const bool bRasterOnly = (Thrift & 8) && Theme.bNight && L[6]->AsNumber() < 45; /* promienie same trafiają w świecące szyldy i witryny, więc ich małe lampy zastępcze liczyłyby to światło drugi raz */ const bool bStreet = Theme.bNight && L[6]->AsNumber() > 160; UPointLightComponent* P = bStreet ? NewObject<USpotLightComponent>(this) : NewObject<UPointLightComponent>(this); if (bStreet) { USpotLightComponent* S = CastChecked<USpotLightComponent>(P); S->SetInnerConeAngle(38); S->SetOuterConeAngle(76); S->SetRelativeRotation(FRotator(-90, 0, 0)); } /* latarnia świeci w dół, a nie we wszystkie strony */ P->SetupAttachment(RootComponent); P->SetMobility(Theme.bNight ? EComponentMobility::Movable : EComponentMobility::Stationary); P->SetRelativeLocation(Vec(L)); FLinearColor Lc(L[3]->AsNumber(), L[4]->AsNumber(), L[5]->AsNumber()); if (Theme.bNight) { if (bStreet) Lc = FMath::Lerp(Lc, FLinearColor(Post.R, Post.G, Post.B), Post.A); else { const float G = FMath::Max3(Lc.R, Lc.G, Lc.B) * .80f; Lc = FMath::Lerp(FLinearColor(G, G * .97f, G * .92f), Lc, float(Pure)); } } P->SetLightColor(Lc); if (bStreet && Shine > 0) Stars.Add({Vec(L) + FVector(0, 0, 6), Lc * float(Shine)});
+		P->SetIntensityUnits(ELightUnits::Candelas); P->SetIntensity(L[6]->AsNumber() * (bStreet ? 1.3 : 1)); P->SetAttenuationRadius(L[7]->AsNumber() * (bStreet ? 130 : 100)); P->SetSourceRadius(bStreet ? 14 : Theme.bNight ? (L[6]->AsNumber() < 60 ? 5 : 40) : 0); if (Theme.bNight && !bStreet) P->SetSpecularScale(L[6]->AsNumber() < 60 ? .12f : .35f); /* w kałuży odbija się sama oprawa albo neon, a nie biała kula */ P->SetVolumetricScatteringIntensity(bStreet ? 1.f : .35f); P->SetCastShadows(Theme.bNight); const bool bOn = !bPt || !bRasterOnly; P->SetVisibility(bOn); P->RegisterComponent(); if (Theme.bNight) { const FVector Q = P->GetComponentLocation(); Lamps.Add({P, FVector2D(Q), P->Intensity, bStreet ? 60000.f : 30000.f, bOn ? 1.f : 0.f, bRasterOnly}); }
 	}
 	UE_LOG(LogDrift, Display, TEXT("Trasa %s: %d części, %d instancji, brakujących siatek %d, %.2f s"), *Track, Parts.Num(), Instances, Missing, FPlatformTime::Seconds() - T0); return Missing == 0;
 }

@@ -83,7 +83,7 @@ describe('DriftMenu.cpp: wczytanie, uszkodzony JSON, migracja, próby', () => {
   test('zapis użytkownika ma pierwszeństwo przed każdym starszym; ReadTarget, gdy cel istnieje albo pojawił się w trakcie migracji', () => {
     const iTarget = load.indexOf('if (Exists(Target)) return ReadTarget();'), iLegacy = load.indexOf('for (const FString& Legacy');
     assert.ok(iTarget > 0 && iLegacy > iTarget);
-    assert.match(load, /if \(!Save\(Text\)\)\s*\{[^}]*if \(Exists\(Target\)\) return ReadTarget\(\);/s);
+    assert.match(load, /if \(!SaveProfile\(Text\)\)\s*\{[^}]*if \(Exists\(Target\)\) return ReadTarget\(\);/s);
   });
   test('uszkodzony plik jest zachowany: brak przenoszenia/kasowania, tylko blokada zapisu', () => {
     assert.doesNotMatch(menuCpp, /profil-uszkodzony/); assert.doesNotMatch(load, /Files\.(Move|Delete)\(/);
@@ -124,30 +124,30 @@ describe('DriftMenu.cpp: wczytanie, uszkodzony JSON, migracja, próby', () => {
   test('ostrzeżenie startowe idzie na stronę jako profileWarning/profilePath (oba teksty zgodne z tym, co testuje strona)', () => {
     assert.match(menuCpp, /Nie można odczytać profilu\. Plik zachowano, zapis jest zablokowany\./);
     assert.match(menuCpp, /Nie udało się przenieść profilu\. Oryginał zachowano\./);
-    assert.match(menuCpp, /profileWarning:%s,profilePath:%s\}\)/); assert.match(menuCpp, /\*Quote\(Warning\), \*Quote\(ProfileWarningPath\)/);
+    assert.match(menuCpp, /profileWarning:%s,profilePath:%s,/); assert.match(menuCpp, /\*Quote\(Warning\), \*Quote\(ProfileWarningPath\)/);
   });
 });
 
 describe('wyjście, restart i nagroda na mecie (silnik)', () => {
   const leaveFn = (name, next) => fn(menuCpp, new RegExp(`^${name}`, 'm'), next);
-  test('Leave: żądanie z identyfikatorem i terminem 2,5 s, ticker timeoutu, eskalacja do wyjścia z gry, DA.leave tylko gdy strona gotowa', () => {
+  test('Leave: żądanie z identyfikatorem i limitem 2,5 s czasu aktywnego, ticker timeoutu, eskalacja do wyjścia z gry, DA.leave tylko gdy strona gotowa', () => {
     const leave = leaveFn('void UDriftMenu::Leave\\(bool bExit\\)', /^void UDriftMenu::ResetLeave/m);
     assert.match(leave, /if \(!bBooted \|\| bLeaveDialog \|\| \(!bExit && !bRace\)\) return;/);
     assert.match(leave, /if \(bLeaving\)\s*\{\s*if \(!bExit \|\| bExitAfterSave\) return;\s*ResetLeave\(true\);\s*\}/);
     assert.match(leave, /LeaveRequest = FGuid::NewGuid\(\)\.ToString\(EGuidFormats::Digits\);/);
-    assert.match(leave, /LeaveDeadline = FPlatformTime::Seconds\(\) \+ 2\.5;/);
+    assert.match(leave, /LeaveTickAt = FPlatformTime::Seconds\(\);\s*LeaveWaited = 0;/);
     assert.match(leave, /AddTicker\(FTickerDelegate::CreateUObject\(this, &UDriftMenu::CheckLeaveTimeout\)\)/);
-    assert.match(leave, /if \(!Car->bPause && !Car->bTold\)\s*\{\s*CarPausedForLeave = Car;\s*Car->Pause\(true\);/);
+    assert.match(leave, /if \(\(!Car->bPause \|\| bReleaseRenderPause\) && !Car->bTold\)\s*\{\s*CarPausedForLeave = Car;\s*Car->Pause\(true\);/);
     assert.match(leave, /if \(bReady\) Js\(FString::Printf\(TEXT\("DA\.leave\(%s,%s,%s\)"\), \*Quote\(LeaveRequest\), bExit \? TEXT\("true"\) : TEXT\("false"\), \*Live\)\);/);
   });
   test('ResetLeave: zdejmuje ticker i stan, wznawia tylko jazdę wstrzymaną przez Leave', () => {
     const r = leaveFn('void UDriftMenu::ResetLeave\\(bool bResumeCar\\)', /^void UDriftMenu::CancelLeave/m);
-    assert.match(r, /FTSTicker::RemoveTicker\(LeaveTick\)/); assert.match(r, /LeaveRequest\.Reset\(\);/); assert.match(r, /LeaveDeadline = 0;/);
-    assert.match(r, /bLeaving = false;\s*bExitAfterSave = false;/); assert.match(r, /if \(bResumeCar && CarPausedForLeave\.IsValid\(\)\) CarPausedForLeave->Pause\(false\);\s*CarPausedForLeave\.Reset\(\);/);
+    assert.match(r, /FTSTicker::RemoveTicker\(LeaveTick\)/); assert.match(r, /LeaveRequest\.Reset\(\);/); assert.match(r, /LeaveTickAt = LeaveWaited = 0;/);
+    assert.match(r, /bLeaving = false;\s*bExitAfterSave = false;/); assert.match(r, /if \(bResumeCar && CarPausedForLeave\.IsValid\(\) && !bPaused\)\s*\{\s*if \(RenderChange\) bReleaseRenderPause = true;\s*else CarPausedForLeave->Pause\(false\);\s*\}\s*CarPausedForLeave\.Reset\(\);/);
   });
   test('CancelLeave: tylko dla bieżącego żądania i poza pytaniem', () => {
     const c = leaveFn('void UDriftMenu::CancelLeave\\(const FString& Request\\)', /^bool UDriftMenu::ConfirmLeaveWithoutSave/m);
-    assert.match(c, /if \(bLeaving && !bLeaveDialog && Request\.Equals\(LeaveRequest, ESearchCase::CaseSensitive\)\) ResetLeave\(true\);/);
+    assert.match(c, /if \(!bLeaving \|\| bLeaveDialog \|\| !Request\.Equals\(LeaveRequest, ESearchCase::CaseSensitive\)\) return;\s*ResetLeave\(true\);\s*FinishRenderChange\(\);/);
   });
   test('natywne pytanie: domyślnie Nie (MB_DEFBUTTON2), w trybie bez nadzoru Nie, a w czasie pytania bLeaveDialog blokuje resztę', () => {
     const q = leaveFn('bool UDriftMenu::ConfirmLeaveWithoutSave', /^bool UDriftMenu::CheckLeaveTimeout/m);
@@ -159,7 +159,7 @@ describe('wyjście, restart i nagroda na mecie (silnik)', () => {
   });
   test('timeout: czeka na zamknięcie pytania; zamykanie gry pyta "Menu nie odpowiada…", w pozostałych przypadkach anuluje i informuje stronę', () => {
     const t = leaveFn('bool UDriftMenu::CheckLeaveTimeout', /^bool UDriftMenu::LeaveSaved/m);
-    assert.match(t, /if \(bLeaveDialog \|\| FPlatformTime::Seconds\(\) < LeaveDeadline\) return true;/);
+    assert.match(t, /LeaveWaited \+= FMath::Min\(Now - LeaveTickAt, \.25\);\s*LeaveTickAt = Now;\s*if \(bLeaveDialog \|\| LeaveWaited < 2\.5\) return true;/);
     assert.match(t, /bExitAfterSave && ConfirmLeaveWithoutSave\(TEXT\("Menu nie odpowiada\. Czy wyjść bez zapisywania\?"\)\)/);
     assert.match(t, /if \(Request == LeaveRequest\) CompleteLeave\(\);/);
     assert.match(t, /ResetLeave\(true\);\s*if \(bReady\) Js\(FString::Printf\(TEXT\("DA\.leaveCancelled\(%s\)"\), \*Quote\(Request\)\)\);/);
@@ -167,15 +167,16 @@ describe('wyjście, restart i nagroda na mecie (silnik)', () => {
   });
   test('LeaveSaved: odrzuca cudze, spóźnione i trwające-pytanie żądania; zapis, potem ewentualnie pytanie; odmowa = ResetLeave(true)', () => {
     const ls = leaveFn('bool UDriftMenu::LeaveSaved', /^void UDriftMenu::CompleteLeave/m);
-    assert.match(ls, /if \(!bLeaving \|\| bLeaveDialog \|\| !Request\.Equals\(LeaveRequest, ESearchCase::CaseSensitive\) \|\|\s*FPlatformTime::Seconds\(\) >= LeaveDeadline\) return false;/);
+    assert.match(ls, /if \(!bLeaving \|\| bLeaveDialog \|\| !Request\.Equals\(LeaveRequest, ESearchCase::CaseSensitive\)\) return false;/);
+    assert.doesNotMatch(ls, /FPlatformTime/, 'o spóźnieniu decyduje tylko licznik czasu aktywnego w CheckLeaveTimeout');
     assert.match(ls, /Save\(Json\) \|\| ConfirmLeaveWithoutSave\(TEXT\("Nie udało się zapisać profilu\. Czy wyjść bez zapisywania\?"\)\)/);
     assert.match(ls, /if \(!Request\.Equals\(LeaveRequest, ESearchCase::CaseSensitive\)\) return false;/);
-    assert.match(ls, /if \(bProceed\) CompleteLeave\(\);\s*else ResetLeave\(true\);\s*return bProceed;/);
+    assert.match(ls, /if \(bProceed\) CompleteLeave\(\);\s*else\s*\{\s*ResetLeave\(true\);\s*FinishRenderChange\(\);\s*\}\s*return bProceed;/);
     assert.ok(ls.indexOf('Save(Json)') < ls.indexOf('CompleteLeave'));
   });
   test('CompleteLeave: wyjście z gry (RequestExit) albo powrót do garażu; jedyne RequestExit w menu', () => {
     const c = leaveFn('void UDriftMenu::CompleteLeave', /^void UDriftMenu::Strings/m);
-    assert.match(c, /const bool bExit = bExitAfterSave;\s*ResetLeave\(false\);\s*if \(bExit\) FPlatformMisc::RequestExit\(false\);/);
+    assert.match(c, /const bool bExit = bExitAfterSave;\s*ResetLeave\(false\);\s*AfterRender = EAfterRender::None;\s*bReleaseRenderPause = bPtFallbackRestartNotice = false;\s*if \(bExit\) FPlatformMisc::RequestExit\(false\);/);
     assert.match(c, /bRace = false;\s*bPaused = false;/); assert.match(c, /TravelIn = \.25;/);
     assert.equal(count(menuCpp, /RequestExit\(/g), 1, 'jedyne wyjście z gry idzie przez CompleteLeave');
   });
@@ -202,7 +203,8 @@ describe('wyjście, restart i nagroda na mecie (silnik)', () => {
     assert.doesNotMatch(menuH, /void Exit\(\)/);
   });
   test('Restart i Pause są ignorowane w czasie wychodzenia', () => {
-    assert.match(menuCpp, /void UDriftMenu::Restart\(\) \{ if \(bLeaving \|\| !bRace \|\| !bScene\) return;/);
+    assert.match(menuCpp, /void UDriftMenu::Restart\(\)\s*\{\s*if \(!bRace \|\| !bScene\) return;\s*if \(RenderChange \|\| bLeaving\) \{ AfterRender = EAfterRender::Restart; return; \}/);
+    assert.match(menuCpp, /void UDriftMenu::Resume\(\)\s*\{\s*if \(!bRace \|\| !bScene\) return;\s*if \(RenderChange \|\| bLeaving\)/);
     assert.match(menuCpp, /void UDriftMenu::Pause\(\) \{ if \(bLeaving \|\|/);
   });
   test('silnik: wynik idzie do strony na mecie raz (CommitResult w Finish), ekran wyników bez wyniku, ResetRun przy restarcie', () => {

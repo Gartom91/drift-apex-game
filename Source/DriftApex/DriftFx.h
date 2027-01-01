@@ -28,6 +28,7 @@ public:
 	/** Jedna klatka: ruch cząstek i ich obraz widziany z kamery. bWarm rysuje po jednej niewidocznej cząstce każdego rodzaju, żeby pierwsza prawdziwa nie czekała na stany potoku. */
 	void Step(double Dt, drift::Run& R, const FTransform& Eye, double Brake, bool bTunnel, bool bWarm);
 	FString Tally() const;
+	void RenderMode(bool bPathTracing);
 private:
 	/** Path tracing: cząstki rysuje moduł DriftDraw, a ślady opon, liście i grudki widzą promienie. */ void Cloud(const FVector& E, const FVector& Bp, const FVector& Hp, const FVector& Hd, float Brake); TUniquePtr<FDriftDraw> Late; UPROPERTY() TObjectPtr<UTexture2D> Noise; UPROPERTY() TArray<TObjectPtr<class ULocalLightComponent>> Glows; UPROPERTY() TObjectPtr<class UDirectionalLightComponent> SunL; FVector SunV = FVector::UpVector; bool bPt = false;
 	TUniquePtr<drift::Effects> Fx; UPROPERTY() TObjectPtr<UDriftSheet> Smoke; UPROPERTY() TObjectPtr<UDriftSheet> Sparks; UPROPERTY() TObjectPtr<UDriftSheet> Fire; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SmokeM; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SkidM; UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Chunks; UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Leaves; UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Lumps; UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Tufts; UPROPERTY() TObjectPtr<UPointLightComponent> Flash;

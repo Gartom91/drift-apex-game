@@ -81,6 +81,23 @@ describe('timeout 2,5 s przy braku odpowiedzi strony', () => {
     assert.equal(s.engine.dialogs.length, 0, 'wyjście do menu nie pyta o zamknięcie gry');
   });
 
+  test('długa klatka (10 s bez ticka) nie jest timeoutem: odpowiedź po niej nadal zapisuje i kończy wyjście', async () => {
+    const s = open(); beginRace(s); const d = deferred(s);
+    s.DA.quit('main'); await tick();
+    s.clock.stall(10000); await s.clock.advance(100);
+    assert.equal(s.engine.bLeaving, true, 'silnik nadal czeka'); assert.equal(s.engine.car.paused, true);
+    assert.equal(s.engine.leaveSaved(d.calls[0].req, d.calls[0].json), true); assert.ok(s.disk()); assert.equal(s.engine.travelled, 1);
+  });
+
+  test('CEF milczy przy długich klatkach: limit liczy czas aktywny i w końcu i tak anuluje', async () => {
+    const s = open(); beginRace(s); hang(s);
+    s.DA.quit('main'); await tick();
+    for (let i = 0; i < 9; i++) { s.clock.stall(5000); await s.clock.advance(50); }
+    assert.equal(s.engine.bLeaving, true, '9 długich klatek = 2,25 s czasu aktywnego');
+    s.clock.stall(5000); await s.clock.advance(50);
+    idle(s); assert.equal(s.engine.car.paused, false);
+  });
+
   test('po timeoucie można wyjść ponownie i zapis działa', async () => {
     const s = open(); beginRace(s); const real = s.engine.drift.leavesaved; hang(s);
     s.DA.quit('main'); await tick(); await s.clock.advance(2600);
@@ -131,11 +148,17 @@ describe('timeout 2,5 s przy braku odpowiedzi strony', () => {
     assert.deepEqual(toasts(s.ui), []); idle(s);
   });
 
-  test('odpowiedź po terminie, zanim tick sprawdzi timeout: silnik też odrzuca (czas ≥ 2,5 s)', async () => {
+  // Zmiana kontraktu (limit czasu AKTYWNEGO): sam upływ zegara nie odrzuca odpowiedzi, dopiero anulowanie przez ticker.
+  test('ponad 2,5 s zegara bez ticka: odpowiedź jest jeszcze przyjęta; po anulowaniu przez ticker to samo żądanie jest odrzucane', async () => {
     const s = open(); beginRace(s); hang(s);
     s.DA.quit('main'); await tick();
+    const first = s.engine.leaveRequest;
     s.clock.now += 2501; // czas minął, ticker jeszcze nie zdążył
-    assert.equal(s.engine.leaveSaved(s.engine.leaveRequest, prof(1)), false); assert.equal(fs.existsSync(s.file), false);
+    assert.equal(s.engine.leaveSaved(first, prof(1)), true); assert.equal(fs.existsSync(s.file), true);
+    const t = open(); beginRace(t); hang(t);
+    t.DA.quit('main'); await tick();
+    const late = t.engine.leaveRequest; await t.clock.advance(2600);
+    assert.equal(t.engine.leaveSaved(late, prof(1)), false); assert.equal(fs.existsSync(t.file), false);
   });
 
   test('timeout jest wstrzymany, gdy otwarte jest pytanie, i działa po jego zamknięciu', async () => {

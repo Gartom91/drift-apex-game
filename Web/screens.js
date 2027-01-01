@@ -27,16 +27,16 @@ export class Screens extends UI {
   setLang(l) { super.setLang(l); this.app.sendStrings?.(); }
   /** Śledzenie ścieżek liczy każdy piksel, więc w pełnej rozdzielczości (DLAA) jest za wolne. Razem z nim włącza się wtedy DLSS Jakość, a po wyłączeniu wraca DLAA; pozostałych trybów nic nie zmienia. */
   act(a, v) {
-    const t = this.app.save.settings, on = () => t.quality === 'REALISTIC' && !!t.pt, was = on(), r = super.act(a, v); if (on() === was) return r;
+    const t = this.app.save.settings, on = () => t.rt !== false && t.quality === 'REALISTIC' && !!t.pt, was = on(); if (a === 'up') delete t.upWas; /* własny wybór zostaje po wyłączeniu */ const r = super.act(a, v); if (on() === was) return r;
     if (!was) { if (!t.up || t.up === 'native') { t.upWas = 'native'; super.act('up', 'quality'); } } else if (t.upWas) { const u = t.upWas; delete t.upWas; if (t.up === 'quality') super.act('up', u); }
     return r;
   }
-  /** Przy śledzeniu ścieżek silnik liczy JAKOŚĆ w 60%, a ZRÓWNOWAŻONY w 55% (DriftQuality.cpp), więc podana rozdzielczość musi się zgadzać. */
+  /** Przy śledzeniu ścieżek silnik liczy tryb ZRÓWNOWAŻONY w 55% (DriftQuality.cpp), więc podana rozdzielczość musi się zgadzać. */
   dlssRows(t) {
     const V = this.app.view, max = V.fgMax || 1, want = this.app.fgWant(), X = [[0, 'WYŁĄCZONE'], [1, 'x2'], [2, 'x3'], [3, 'x4']]; let h = super.dlssRows(t);
     // AUTO: karty z x3 i x4 same dobierają liczbę dodatkowych klatek do odświeżania ekranu (DriftFrames.cpp)
     if (V.fg) { const seg = this.seg('fgx', X.slice(0, 2 + max), want), L = X.slice(0, 1 + max); if (max > 1) L.splice(1, 0, [4, 'AUTO']); if (!h.includes(seg)) console.warn('brak wiersza generowania klatek'); h = h.replace(seg, this.seg('fgx', L, want)); if (max > 1) h = h.replace(T('Działa tylko bez limitu FPS.'), (m) => `${m} ${T('AUTO dobiera liczbę klatek do odświeżania ekranu, więc ruch jest najrówniejszy.')}`); }
-    const K = { quality: [1 / 1.5, .6], balanced: [.58, .55] }[t.up]; if (!K || t.quality !== 'REALISTIC' || !t.pt) return h;
+    const K = t.up === 'balanced' ? [.58, .55] : null; if (!K || t.rt === false || t.quality !== 'REALISTIC' || !t.pt) return h;
     const f = (k) => `${Math.round(V.W * k)}×${Math.round(V.H * k)}`; return h.replace(f(K[0]), f(K[1]));
   }
   r_settings(s) {
@@ -46,7 +46,7 @@ export class Screens extends UI {
     const Q = [...box.querySelectorAll('[data-a=quality]')].pop()?.parentElement, on = this.app.save.settings.rt !== false; if (Q) Q.after(el('<label>Ray tracing<p style="color:var(--mu);margin:4px 0 0;line-height:1.3;font-size:.85em">Światło odbite i odbicia liczone śledzeniem promieni. Wyłączenie przyspiesza grę.</p></label>'), el(`<div class="seg"><button data-a="tog" data-v="rt" class="${on ? 'on' : ''}">${on ? 'WŁĄCZONE' : 'WYŁĄCZONE'}</button></div>`));
     // rozmycie tła jak w obiektywie: garaż, menu i widok z kabiny
     { const M = [...box.querySelectorAll('[data-s=mblur]')].pop()?.closest('.set > div'), dof = this.app.save.settings.dof !== false; if (M) M.after(el(`<label>Głębia ostrości<p style="color:var(--mu);margin:4px 0 0;line-height:1.3;font-size:.85em">Tło w garażu i menu oraz deska w kabinie są lekko rozmyte, jak w obiektywie.</p></label>`), el(`<div class="seg"><button data-a="tog" data-v="dof" class="${dof ? 'on' : ''}">${dof ? 'WŁĄCZONE' : 'WYŁĄCZONE'}</button></div>`), el(`<label>Krople i blask na obiektywie<p style="color:var(--mu);margin:4px 0 0;line-height:1.3;font-size:.85em">Deszcz zostawia krople na szkle kamery, a mocne światła ciągną smugi.</p></label>`), el(`<div class="seg"><button data-a="tog" data-v="lens" class="${this.app.save.settings.lens !== false ? 'on' : ''}">${this.app.save.settings.lens !== false ? 'WŁĄCZONE' : 'WYŁĄCZONE'}</button></div>`)); }
-    { const P = box.querySelector('[data-a=tog][data-v=pt]')?.parentElement?.previousElementSibling; P?.append(el(`<p style="color:var(--mu);margin:4px 0 0;line-height:1.3;font-size:.85em">${T('Path tracing działa płynnie z DLSS Jakość lub niższym. DLAA mocno obniża liczbę klatek.')}</p>`)); }
+    { const pt = box.querySelector('[data-a=tog][data-v=pt]'); if (pt && !on) { pt.disabled = true; pt.classList.remove('on'); pt.textContent = T('WYŁĄCZONE'); } const P = pt?.parentElement?.previousElementSibling; P?.querySelector('p')?.remove(); P?.append(el(`<p style="color:var(--mu);margin:4px 0 0;line-height:1.3;font-size:.85em">${on ? T('Path tracing działa płynnie z DLSS Jakość lub niższym. DLAA mocno obniża liczbę klatek.') : T('Path tracing wymaga włączonego ray tracingu.')}</p>`)); }
     // moduł NVIDII wczytuje się razem z grą, więc pierwsze włączenie wymaga ponownego uruchomienia
     const V = this.app.view; if (V?.fg && !V.fgOn && this.app.fgWant()) { const F = [...box.querySelectorAll('[data-a=fgx]')].pop()?.parentElement; F?.previousElementSibling?.append(el(`<p style="color:var(--ac,#ff5a1f);margin:4px 0 0;line-height:1.3;font-size:.85em">${T('Zmiana działa od następnego uruchomienia gry.')}</p>`)); }
   }

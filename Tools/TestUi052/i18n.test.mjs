@@ -48,7 +48,9 @@ describe('tabela w menu.html (to, co dostaje gra)', () => {
   });
   test('efektywny angielski dla zdublowanego klucza to wersja z dodatków 0.5.2 („COULD NOT LOAD THE TRACK”), a pozostałe 11 języków zostają niezmienione', () => {
     const k = 'NIE UDAŁO SIĘ WCZYTAĆ TRASY'; assert.ok(table.has(k)); assert.equal(table.get(k)[0], 'COULD NOT LOAD THE TRACK'); const m = more.pairs.find(([x]) => x === k); assert.ok(m, 'wpis w strings.js'); assert.deepEqual(table.get(k), m[1]);
-    if (gitHead) { const old = parseRows(gitHead); assert.deepEqual(old.dups, [k], 'w HEAD dubel był'); assert.deepEqual(old.rows.get(k), m[1]); }
+    // dubel istniał w 0.5.1 (a2a84d2); HEAD po commicie 0.5.2 już go nie ma
+    let base = null; try { base = execFileSync('git', ['-C', P('.'), 'show', 'a2a84d2:Content/Web/menu.html'], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r\n/g, '\n'); } catch { /* kopia drzewa bez gita */ }
+    if (base) { const old = parseRows(base); assert.deepEqual(old.dups, [k], 'w 0.5.1 dubel był'); assert.deepEqual(old.rows.get(k), m[1]); }
   });
   test('wczytywanie dodatków w strings.js: istniejący klucz jest podmieniany na miejscu (długość tabeli bez zmian), nowy dopisywany; w czasie działania żaden klucz nie powtarza się', () => {
     const line = read('Web', 'strings.js').split('\n').find((l) => l.startsWith('{ const L = MORE.trim()')); assert.ok(line, 'brak pętli łączącej MORE');

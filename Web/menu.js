@@ -34,11 +34,21 @@ class App {
   /** Pierwsze wywołanie z silnika: zapis gry, język systemu, ekran i karta. */
   boot(b) {
     if (b.save) localStorage.setItem('drift-apex-v1', JSON.stringify(b.save)); else localStorage.removeItem('drift-apex-v1'); // prawdziwy zapis trzyma silnik, pamięć przeglądarki to tylko kopia robocza
-    this.save = load(); const s = this.save.settings; if (!b.save) { s.quality = 'auto'; s.cap = 'max'; s.up = 'quality'; s.cam = 4; s.mblur = 0.35; } s.touch = 'off'; s.rt ??= true; s.dof ??= true; s.lens ??= true; // ray tracing: osobny klucz, bo „pt” w oryginale znaczy śledzenie ścieżek i jest domyślnie wyłączone
+    this.save = load(); const s = this.save.settings; if (!b.save) this.fresh(s); s.touch = 'off'; this.fill(s); // ray tracing: osobny klucz, bo „pt” w oryginale znaczy śledzenie ścieżek i jest domyślnie wyłączone
+    // zapis z 0.5.2: path tracing działał tam mimo wyłączonego ray tracingu; teraz nie działa, więc wraca też wybrany wcześniej DLAA
+    if (s.upWas && !(s.rt && s.quality === 'REALISTIC' && s.pt)) { if (s.up === 'quality') s.up = s.upWas; delete s.upWas; }
+    if (b.ptFallbackUp != null) {
+      this.restoreRenderSettings(s, b.ptFallbackUp);
+      this.ptFallbackNotice = true;
+    }
     this.gpu = b.gpu; this.weak = !!b.weak; this.view = b.dlss ? { W: b.w, H: b.h, hz: b.hz, fg: !!b.fg, fgOn: !!b.fgOn, fgMax: b.fgMax || 1, scale: 1 } : null; this.scr = b;
     window.desktop = { view: this.view, langs: b.langs, quit: () => call('Leave', true), fullscreen: () => call('Fullscreen'), api: () => '' };
     this.ui = new Screens(document.getElementById('ui'), this); this.ui.setLang((s.lang ??= detect(b.langs))); this.sendStrings(); this.garage.setCar(this.save.car, this.save.tunes[this.save.car]); this.applySettings(); this.ui.loading(true, 'DRIFT // APEX', 'Ręczny. Kontra. Gaz.');
+    if (b.ptFallbackUp != null) void this.persistNow();
   }
+  /** Ustawienia, których nie zna oryginał. */
+  /** Ustawienia nowego profilu, także po usunięciu postępów. */ fresh(s) { s.quality = 'auto'; s.cap = 'max'; s.up = 'quality'; s.cam = 4; s.mblur = 0.35; }
+  fill(s) { s.rt ??= true; s.dof ??= true; s.lens ??= true; }
   get W() { return this.scr?.w || innerWidth; } get H() { return this.scr?.h || innerHeight; }
   resize(w, h, hz) { Object.assign(this.scr, { w, h, hz }); if (this.view) Object.assign(this.view, { W: w, H: h, hz }); if (this.ui.cur === 'settings') this.ui.draw('settings'); }
   hz() { return this.scr?.hz || 60; }
@@ -64,11 +74,11 @@ class App {
   applySettings() { const s = this.save.settings; call('Settings', JSON.stringify({ ...s, cap: this.capFps(), fg: this.fgWant(), quality: s.quality === 'auto' ? this.autoQ : s.quality })); }
   applyQuality() { this.applySettings(); } setupPipe() { this.applySettings(); }
   sendStrings() { call('Strings', JSON.stringify(hudStrings())); }
-  wipe() { const { lang } = this.save.settings; wipe(); this.save = load(); this.save.settings.lang = lang; this.save.settings.touch = 'off'; this.persist(); this.garage.setCar(this.save.car, this.save.tunes[this.save.car]); this.applySettings(); }
+  wipe() { const { lang } = this.save.settings; wipe(); this.save = load(); this.fresh(this.save.settings); this.fill(this.save.settings); this.save.settings.lang = lang; this.save.settings.touch = 'off'; this.persist(); this.garage.setCar(this.save.car, this.save.tunes[this.save.car]); this.applySettings(); }
   record(t, m) { return this.save.records[`${t}:${m}`]; }
   setLevel(i) { this.save.settings.level = i; if (this.race) this.race.level = i; this.setAssist(LEVELS[i].assist); }
   setAssist(i) { this.save.settings.assist = i; this.persist(); this.applySettings(); }
-  onScreen(n) { if (!['garage', 'tuning'].includes(n)) this.garage.focus = 'menu'; if (n === 'main' && !this.race && this.garage.S.car !== this.save.car) this.garage.setCar(this.save.car, this.save.tunes[this.save.car]); call('Screen', n || '', !!n && !['main', 'garage', 'tuning'].includes(n)); }
+  onScreen(n) { if (!['garage', 'tuning'].includes(n)) this.garage.focus = 'menu'; if (n === 'main' && !this.race && this.garage.S.car !== this.save.car) this.garage.setCar(this.save.car, this.save.tunes[this.save.car]); call('Screen', n || '', !!n && !['main', 'garage', 'tuning'].includes(n)); if (n) this.showPathTracingFallback(); }
   // ── przebieg gry ──
   async start({ track, mode, event }) {
     if (this.busy || this.leaving) return; const S = this.save, level = S.settings.level, rivals = event?.n ?? S.rivals ?? 3, diff = event?.diff ?? level, id = mode === 'endless' ? 'endless' : track, D = TRACKS[id]; if (!event && id !== 'endless') { S.track = track; S.mode = mode; this.persist(); }
@@ -108,13 +118,16 @@ class App {
     this.leaving = request;
     try {
       clearTimeout(this.pt);
-      const R = this.race;
+      const R = this.race, fallbackVersion = this.ptFallbackVersion;
       const draft = R?.mode === 'free' && !R.result && live?.score > 0 ? structuredClone(this.save) : this.save;
       if (draft !== this.save) this.reward(R, live, draft);
       const proceed = await call('LeaveSaved', request, JSON.stringify(draft));
       if (this.leaving !== request) return;
       if (typeof proceed !== 'boolean') throw new Error('Brak odpowiedzi LeaveSaved');
       if (!proceed || exit) return;
+      if (draft !== this.save && fallbackVersion !== this.ptFallbackVersion) {
+        this.restoreRenderSettings(draft.settings, this.save.settings.up);
+      }
       this.save = draft;
       save(draft);
       this.resetRun();
@@ -159,6 +172,29 @@ class App {
     if (R.event) { const e = R.event, m = medalFor(e, r), old = S.medals[e.id] || 0; w.medal = m; if (m > old) { w.cr += Math.round((e.cr * (m - old)) / 3) + (old ? 0 : e.cr * 0.5); S.medals[e.id] = m; } if (m < 3) { const t = e.m[m]; w.next = e.goal === 'race' ? T('Do następnego: {0}', T('{0}. miejsce', t)) : T('Do następnego: {0}', e.goal === 'time' ? fmtTime(t).slice(0, 5) : fmtInt(t)); } } S.credits += Math.round(w.cr); return w;
   }
   /** Zmiany w trakcie jazdy: kamera, asysta i skrzynia zapamiętują się tak jak w oryginale. */
+  restoreRenderSettings(settings, up) {
+    settings.pt = false;
+    settings.up = up;
+    delete settings.upWas;
+  }
+  showPathTracingFallback() {
+    if (!this.ptFallbackNotice) return;
+    this.ptFallbackNotice = false;
+    this.ui.toast(T('Wyłączono Path Tracing i przywrócono tryb RT/Lumen.'));
+  }
+  pathTracingFallback(up, restorePause) {
+    this.ptFallbackVersion = (this.ptFallbackVersion ?? 0) + 1;
+    this.restoreRenderSettings(this.save.settings, up);
+    const saved = this.persistNow();
+    if (this.ui.cur === 'settings') this.ui.show('settings', false);
+    if (restorePause && !this.ui.cur) {
+      this.paused = false;
+      this.pause();
+    }
+    // po zapisie, bo komunikat o jego niepowodzeniu zająłby to samo miejsce; znacznik dopiero teraz, żeby otwarcie ekranu powyżej go nie zużyło
+    this.ptFallbackNotice = true;
+    void saved.then(() => { if (this.ui.cur) this.showPathTracingFallback(); });
+  }
   changed(o) { const s = this.save.settings; Object.assign(s, o); this.persist(); }
   fps(on, t) { this.ui.fps(on, t); }
   /** Klawisze i pad w menu; w jeździe steruje silnik. */

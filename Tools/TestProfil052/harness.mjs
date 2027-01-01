@@ -25,6 +25,8 @@ export class Clock {
   setInterval = (fn, ms = 0, tag = 'page') => { const id = this.n++; this.q.set(id, { fn, at: this.now + ms, every: ms, tag }); return id; };
   clearInterval = (id) => { this.q.delete(id); };
   get pending() { return [...this.q.values()].filter((t) => t.tag === 'page').length; }
+  /** Zablokowany wątek gry: czas płynie, a żaden ticker ani licznik się nie wykonuje; potem zaległe odpalają raz. */
+  stall(ms) { this.now += ms; for (const t of this.q.values()) if (t.at < this.now) t.at = this.now + (t.every ?? 0); }
   /** Nowa strona: znikają liczniki starej strony, tickery silnika zostają. */
   clearPage() { for (const [id, t] of this.q) if (t.tag === 'page') this.q.delete(id); }
   async advance(ms) {
@@ -146,7 +148,7 @@ export class Engine {
     Object.assign(this, { clock, store, dialog, makeUi });
     this.win = null; this.calls = []; this.dialogs = []; this.exited = false; this.travelled = 0; this.reloadResets = 0; this.dialogHook = null;
     this.bReady = false; this.bBooted = false; this.bRace = false; this.bScene = false; this.bPaused = false;
-    this.bLeaving = false; this.bExitAfterSave = false; this.bLeaveDialog = false; this.leaveRequest = ''; this.leaveDeadline = 0; this.leaveTick = null; this.carPausedForLeave = null;
+    this.bLeaving = false; this.bExitAfterSave = false; this.bLeaveDialog = false; this.leaveRequest = ''; this.leaveWaited = 0; this.leaveTickAt = 0; this.leaveTick = null; this.carPausedForLeave = null;
     this.car = { pauseEvents: 0, paused: false, told: false, done: false, doneT: 0, run: null, liveFree: null, finishes: 0, commits: 0 };
     this.pending = []; this.requests = [];
     const rec = (name, fn) => (...a) => { this.calls.push([name, ...a]); return fn?.(...a); };
@@ -196,7 +198,7 @@ export class Engine {
     if (!this.bBooted || this.bLeaveDialog || (!exit && !this.bRace)) return;
     if (this.bLeaving) { if (!exit || this.bExitAfterSave) return; this.resetLeave(true); }
     this.bLeaving = true; this.bExitAfterSave = exit;
-    this.leaveRequest = guid(); this.requests.push(this.leaveRequest); this.leaveDeadline = this.now + 2500;
+    this.leaveRequest = guid(); this.requests.push(this.leaveRequest); this.leaveTickAt = this.now; this.leaveWaited = 0;
     this.leaveTick = this.clock.setInterval(() => this.checkLeaveTimeout(), 50, 'engine');
     let live = null;
     if (this.bRace && this.bScene) {
@@ -207,8 +209,8 @@ export class Engine {
   }
   resetLeave(resume) {
     if (this.leaveTick !== null) this.clock.clearInterval(this.leaveTick);
-    this.leaveTick = null; this.leaveRequest = ''; this.leaveDeadline = 0; this.bLeaving = false; this.bExitAfterSave = false;
-    if (resume && this.carPausedForLeave) this.carPausedForLeave.paused = false;
+    this.leaveTick = null; this.leaveRequest = ''; this.leaveTickAt = this.leaveWaited = 0; this.bLeaving = false; this.bExitAfterSave = false;
+    if (resume && this.carPausedForLeave && !this.bPaused) this.carPausedForLeave.paused = false;
     this.carPausedForLeave = null;
   }
   cancelLeave(req) { if (this.bLeaving && !this.bLeaveDialog && req === this.leaveRequest) this.resetLeave(true); }
@@ -218,14 +220,16 @@ export class Engine {
     try { this.dialogs.push(msg); this.dialogHook?.(msg); const a = typeof this.dialog === 'function' ? this.dialog(msg) : this.dialog; return a === 'Yes'; } finally { this.bLeaveDialog = false; }
   }
   checkLeaveTimeout() {
-    if (this.bLeaveDialog || this.now < this.leaveDeadline) return;
+    // czas aktywny: jedna długa klatka (CEF też wtedy stał) liczy się najwyżej jako 0,25 s
+    this.leaveWaited += Math.min(this.now - this.leaveTickAt, 250); this.leaveTickAt = this.now;
+    if (this.bLeaveDialog || this.leaveWaited < 2500) return;
     this.clock.clearInterval(this.leaveTick); this.leaveTick = null;
     const req = this.leaveRequest;
     if (this.bExitAfterSave && this.confirmLeaveWithoutSave('Menu nie odpowiada. Czy wyjść bez zapisywania?')) { if (req === this.leaveRequest) this.completeLeave(); }
     else if (req === this.leaveRequest) { this.resetLeave(true); this.js((DA) => DA.leaveCancelled(req)); }
   }
   leaveSaved(req, json) {
-    if (!this.bLeaving || this.bLeaveDialog || req !== this.leaveRequest || this.now >= this.leaveDeadline) return false;
+    if (!this.bLeaving || this.bLeaveDialog || req !== this.leaveRequest) return false;
     const proceed = this.store.save(json) || this.confirmLeaveWithoutSave('Nie udało się zapisać profilu. Czy wyjść bez zapisywania?');
     if (req !== this.leaveRequest) return false;
     if (proceed) this.completeLeave(); else this.resetLeave(true);
@@ -238,6 +242,7 @@ export class Engine {
   /** WindowCloseRequested(): zamknięcie okna idzie przez zapis; silnik wychodzi dopiero po LeaveSaved (albo po decyzji w oknie pytania). */
   windowCloseRequested() { if (!this.bBooted) return true; this.leave(true); return false; }
 
+  /** Powtórka zgłoszona w czasie wychodzenia czeka na jego koniec; prawdziwy C++ sprawdza TestPt060 (deferred_restart_*), a strona sama nie woła wtedy Restart. */
   restart() { if (this.bLeaving || !this.bRace || !this.bScene) return; this.bPaused = false; this.again(); }
 
   // ── ADriftCar ──

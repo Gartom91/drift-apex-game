@@ -67,6 +67,23 @@ bool ADriftFx::Setup(drift::World& W, const Theme& T, const FxCar& C, const FVec
 	const FTransform None(FQuat::Identity, FVector(0, 0, -1e5), FVector(1e-3)); Lumps = Many(TEXT("lump"), TEXT("clod"), int32(Fx->lumps.size())); LumpAt.Init(None, int32(Fx->lumps.size())); LumpWas = LumpAt; if (Fx->tufts.size()) Tufts = Many(TEXT("tuft"), TEXT("clod"), int32(Fx->tufts.size())); TuftAt.Init(None, int32(Fx->tufts.size())); TuftWas = TuftAt;
 	Flash = NewObject<UPointLightComponent>(this); Flash->SetMobility(EComponentMobility::Movable); Flash->SetupAttachment(RootComponent); Flash->SetIntensityUnits(ELightUnits::Candelas); Flash->SetLightColor(FLinearColor(1, .40f, .10f)); Flash->SetAttenuationRadius(450); Flash->SetCastShadows(false); Flash->SetIntensity(0); Flash->SetVisibility(false); Flash->RegisterComponent(); return Lumps != nullptr;
 }
+void ADriftFx::RenderMode(bool bPathTracing)
+{
+	if (bPt == bPathTracing) return;
+	bPt = bPathTracing;
+	if (bPt && !Noise) Noise = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Drift/Textures/T_noise.T_noise"));
+	if (!bPt) Late->Take(FDriftCloud{});
+	for (UDriftSheet* Sheet : {Smoke.Get(), Sparks.Get(), Fire.Get(), Sky.Get()})
+	{
+		if (!Sheet) continue;
+		if (bPt) Sheet->UnregisterComponent();
+		else Sheet->RegisterComponent();
+	}
+	for (UProceduralMeshComponent* Mark : Chunks) Mark->SetVisibleInRayTracing(bPt);
+	for (UInstancedStaticMeshComponent* Leaf : Leaves) Leaf->SetVisibleInRayTracing(bPt);
+	if (Lumps) Lumps->SetVisibleInRayTracing(bPt);
+	if (Tufts) Tufts->SetVisibleInRayTracing(bPt);
+}
 FString ADriftFx::Tally() const { int32 P = 0, S = 0, F = 0, L = 0, A = 0; for (const Puff& Q : Fx->smoke) P += Q.life > 0; for (const Streak& Q : Fx->streaks) S += Q.l > 0; for (const Flame& Q : Fx->flames) F += Q.l > 0; for (const auto* V : {&Fx->lumps, &Fx->tufts}) for (const Clod& Q : *V) L += Q.r > 0; for (const drift::Leaf& Q : Fx->leaves) A += Q.air; return FString::Printf(TEXT("dym %d, iskry i odpryski %d, płomienie %d, ślady %lld, grudki %d, liście w locie %d, zajęte ekrany %.1f, próg %.2f"), P, S, F, Fx->skidN, L, A, Fill, Thin); }
 void ADriftFx::Step(double Dt, Run& R, const FTransform& Eye, double Brake, bool bTunnel, bool bWarm)
 {

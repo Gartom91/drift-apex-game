@@ -14,6 +14,7 @@ public:
 	struct FBrush { double X, Y, Z, H, K; int32 Car; bool bDry = false; };
 	TArray<FBrush> Brushes; /** Path tracing: promienie nie widzą ugięć z materiału, więc ugiętą roślinę przechyla się w całości (FDriftBreeze). */ bool bRays = false; struct FPose { double X, Z; FQuat Q; double Tall; }; TMap<int32, FPose> Poses;
 	void Add(UInstancedStaticMeshComponent* C, int32 I, const FTransform& T, double Height, double Radius, EKind Kind);
+	/** Przełączenie w trakcie jazdy: ugięcia z materiału zamienia na pochylenie całych roślin albo odwrotnie. */ void RenderMode(bool bPathTracing);
 	void Step(double Dt, const TArray<drift::Car*>& Cars);
 	/** Drżenie liści i gałęzi po uderzeniu w pień; k 0–1. */
 	void Shiver(double X, double Z, double K);
@@ -25,5 +26,5 @@ private:
 	struct FState { FVector2d B = FVector2d::ZeroVector, V = FVector2d::ZeroVector, Rest = FVector2d::ZeroVector, Was = FVector2d::ZeroVector; double Sq = 0, SqWas = 0, Sh = 0; int32 Under = -1; bool bFlip = false, bNew = true; };
 	TArray<FPlant> All; TMap<FIntPoint, TArray<int32>> Grid; TMap<int32, FState> Live; TSet<int32> Bent;
 	static FIntPoint Cell(double X, double Z) { return FIntPoint(FMath::FloorToInt32(X / 6), FMath::FloorToInt32(Z / 6)); }
-	void Write(int32 K, FState& S);
+	void Write(int32 K, FState& S); void Lean(int32 K, const FVector2d& B, double Sq);
 };

@@ -66,6 +66,10 @@ Część skryptów zakłada, że projekt leży w `C:\UE5\DriftApex`.
 | `bash Tools/trasy-fps.sh <przedrostek> "<trasy>" <sekundy> [parametry]` | to samo na wielu trasach |
 | `bash Tools/shots.sh`, `rec.sh`, `try.sh` | zdjęcia, nagranie klatka po klatce, próby ustawień |
 | `bash Tools/menu-try.sh <nazwa> "<sekundy:polecenie\|…>"` | menu i jazda bez rąk, także z udawanym padem (`pad Gamepad_LeftX -0.6`) |
+| `bash Tools/przelacznik.sh <nazwa> <stoi\|jazda> "<trasy>"` | włączanie i wyłączanie path tracingu w trasie, ze zdjęciami i pomiarem FPS |
+| `python -X utf8 Tools/przyciecia.py <dziennik> [ms]` | przycięcia widoczne dla gracza, bez tych pod planszą i od zdjęć |
+| `python Tools/porownaj-zdjecia.py <arkusz.jpg> <kolumny> <zdjęcia…>` | arkusz zdjęć i różnica między nimi (wymaga ffmpeg i numpy, np. z Pythona Blendera) |
+| `bash Tools/zimna.sh <nazwa> <trasa>` | pierwszy przejazd bez shaderów w pamięci sterownika; `PROBA="…"` podmienia jego przebieg |
 | `Tools\compare.cmd` | porównuje fizykę z oryginałem poza silnikiem |
 | `-run=DriftCompare` | to samo wewnątrz silnika, wynik w `Saved/Compare/raport.md` |
 | `Tools\petla.cmd` | sprawdza drogi trybu bez końca; wynik daje `Intermediate/Petla/petla.exe` |

@@ -33,8 +33,15 @@ APostProcessVolume* FDriftGrade::Make(UWorld* W) const
 static TWeakObjectPtr<UMaterialInstanceDynamic> Veil; static FLinearColor VeilIs;
 void FDriftGrade::Mist(APostProcessVolume* V, const FLinearColor& Haze, const FLinearColor& Glow, const FVector& Sun, double Density, double Start)
 {
-	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Drift/Materials/M_haze.M_haze"))) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, V); D->SetVectorParameterValue(TEXT("Mist"), FLinearColor(Density, Start, 0, 0)); Veil = D; VeilIs = FLinearColor(Density, Start, 0, 0); D->SetVectorParameterValue(TEXT("MistC"), Haze); D->SetVectorParameterValue(TEXT("MistG"), Glow); D->SetVectorParameterValue(TEXT("MistS"), FLinearColor(Sun.X, Sun.Y, Sun.Z)); V->Settings.AddBlendable(D, 1); }
+	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Drift/Materials/M_haze.M_haze"))) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, V); D->SetVectorParameterValue(TEXT("Mist"), FLinearColor(Density, Start, 0, 0)); Veil = D; VeilIs = FLinearColor(Density, Start, 0, 0); D->SetVectorParameterValue(TEXT("MistC"), Haze); D->SetVectorParameterValue(TEXT("MistG"), Glow); D->SetVectorParameterValue(TEXT("MistS"), FLinearColor(Sun.X, Sun.Y, Sun.Z)); V->Settings.AddBlendable(D, FDriftQuality::PathTracing() ? 1 : 0); }
 	else UE_LOG(LogDrift, Error, TEXT("Brak materiału mgły"));
+}
+void FDriftGrade::RenderMode(APostProcessVolume* V, bool bTop, bool bPt)
+{
+	if (UMaterialInstanceDynamic* Mist = Veil.Get(); Mist && Mist->GetOuter() == V)
+		V->Settings.AddBlendable(Mist, bPt ? 1 : 0);
+	if (UMaterialInterface* Fade = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Drift/Materials/M_fade.M_fade")))
+		V->Settings.AddBlendable(Fade, bTop && !bPt ? 1 : 0);
 }
 void FDriftGrade::Clear(UWorld* W, bool bTop)
 {
@@ -49,7 +56,7 @@ void FDriftGrade::Focus(FPostProcessSettings& P, double Cm, double Stop)
 {
 	const bool bOn = bDepth && Cm > 0 && Stop > 0 && !FDriftQuality::PathTracing(); P.bOverride_DepthOfFieldFocalDistance = P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldBladeCount = true; P.DepthOfFieldFocalDistance = bOn ? Cm : 0; P.DepthOfFieldFstop = Stop > 0 ? Stop : 32; P.DepthOfFieldSensorWidth = 36; P.DepthOfFieldBladeCount = 9;
 }
-static double StreakNow = 0, DirtNow = 0, WetNow = 0;
+static double StreakNow = 0, DirtNow = 0;
 void FDriftGrade::Optics(double Streak, double Dirt) { StreakNow = Streak; DirtNow = Dirt; WetNow = 0; }
 void FDriftGrade::Lens(double Dt, double Rain, double Speed)
 {

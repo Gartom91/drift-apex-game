@@ -157,7 +157,7 @@ describe('obrót auta w garażu: prawa gałka (DriftMenu::Frame → ADriftGarage
     assert.ok(garageH.includes('void Drag(double Dx) { Spin += Dx * .011; Idle = 0; }')); assert.ok(garage.includes('const double D = FMath::Min(Dt, .1f); Clock += D; Idle += D; Yaw += Spin * D * 9; Spin *= std::exp(-D * 6);'));
   });
   test('prawa gałka X przekazuje Turn(V) tylko wtedy, gdy menu jest widoczne; w przeciwnym razie zdarzenie przechodzi do gry', () => {
-    assert.match(menu, /if \(!Menu->Shown\(\)\) return false; if \(K == EKeys::Gamepad_LeftX\)[^]*?else if \(K == EKeys::Gamepad_RightX\) Menu->Turn\(V\); return true;/);
+    assert.match(menu, /if \(Menu->RenderChange && K\.IsGamepadKey\(\)\) return true;\s*if \(K\.IsGamepadKey\(\) && FMath::Abs\(V\) > \.2f\) Menu->SetPad\(true\);\s*if \(!Menu->Shown\(\)\) return false;\s*if \(K == EKeys::Gamepad_LeftX \|\| K == EKeys::Gamepad_LeftY\) Menu->Stick\(X, Y\);\s*else if \(K == EKeys::Gamepad_RightX\) Menu->Turn\(V\);\s*return true;/);
   });
   test('stan gałki jest zerowany: przy ukryciu menu (Show(false)) i przy wejściu na pełny ekran (Screen(…, true))', () => {
     assert.ok(menu.includes('if (!bShow) { bFull = false; RightX = 0; Held = FVector2D::ZeroVector; }')); assert.ok(menu.includes('void UDriftMenu::Screen(const FString& Name, bool bF) { bFull = bF; if (bF) RightX = 0;'));

@@ -17,12 +17,13 @@ class DRIFTAPEX_API UDriftModel : public USceneComponent
 	GENERATED_BODY()
 public:
 	UDriftModel();
+	void RenderMode();
 	/** Ubiera auto; to samo auto zmienia tylko to, co się różni, więc podgląd w tuningu działa od razu. */
 	bool Dress(const FDriftLook& L); const FDriftLook& Worn() const { return Look; }
 	/** Poza ze stanu fizyki; Head: światła przednie 0..1. */ void Pose(const drift::Pose& V, const drift::Car& C, const drift::Damage* D, double Dt, double Time, double Head = 1);
 	/** Auto stojące w garażu. */ void Stand(double Yaw, double Steer, double Turn, double Head);
 	/** Zasoby auta do wczytania z wyprzedzeniem. */ static void Assets(const FString& Car, TArray<FSoftObjectPath>& Out);
-	/** Nowe ślady uderzeń; Refresh wysyła je na kartę razem ze stanem lamp, szyby i części. */ void Mend(); void Dent(const drift::Dent& D, double Seed); void Scuff(double X, double Y, double Z, double K); void Refresh(const drift::Damage& D);
+	/** Nowe ślady uderzeń; Refresh wysyła je na kartę razem ze stanem lamp, szyby i części. */ void Mend(); bool Dented() const { return DentW.Num() > 0; } void Dent(const drift::Dent& D, double Seed); void Scuff(double X, double Y, double Z, double K); void Refresh(const drift::Damage& D);
 	/** Nadwozie bez kół: do niego przyczepia się kamera kabinowa i dźwięk. */ UPROPERTY() TObjectPtr<USceneComponent> Shell;
 	/** Miejsca w układzie auta [m], układ gry. */ FVector Eye = FVector(.34, 1.09, -.2), Hood = FVector(0, 1.08, 1.05); TArray<FVector> Pipes; double Zf = 2.12, Zr = -2.08, Zo = 0, Brake = 0; /** Lakier po korekcie z gry; alfa to metaliczność. */ FLinearColor Coat; FString Id;
 	/** Widok z kabiny chowa uproszczone wnętrze i kierowcę. */ void Inside(bool bOn); /** Wycieraczki rusza DriftCabin, więc nieruchome znikają. */ void OwnWipers() { bWipers = true; Inside(bInside); }

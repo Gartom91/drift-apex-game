@@ -28,10 +28,23 @@ public:
 	TMap<FString, TArray<TWeakObjectPtr<UStaticMeshComponent>>> CarParts; /** Krzewy i drzewa, które uginają się pod autem. */ FDriftPlants Plants; /** Drzewa kołyszące się na wietrze i te, które właśnie dostały od auta. */ FDriftBreeze Forest; /** Zwierzęta, biegacze pustynne i przechodnie. */ FDriftLife Life; /** Czy na tej trasie już jechano. */ bool bDriven = false; /** Auta na wiaduktach. */ FDriftTraffic Traffic; TArray<FTransform> Decks; /** Przedmioty stojące przy drodze tak, jak stoją teraz. */ void Yard(TArray<FDriftLife::FBlock>& Out) const; TArray<FDriftBreeze::FHit> Struck; /** Powalone pnie z Tools/trees.py: ruchome przedmioty, których nie ma w danych oryginału. */ TArray<UInstancedStaticMeshComponent*> Fallen; /** Do prób: ile razy przestawiono kołyszące się drzewo. */ int32 Found = 0;
 private:
 	UPROPERTY() TArray<TObjectPtr<UObject>> CutKeep; /** Slot -1 to cała siatka. */ struct FPlan { TWeakObjectPtr<UPrimitiveComponent> C; int32 Slot; UObject* Own; UObject* Cut; double Far = 0; }; TArray<FPlan> Plan; int32 PlanAt = 0, SampleAt = 0; TSet<FString> Sampled; bool bPlan = false, bThin = false, bSpares = false; /** Po jednej próbce każdego odłamka: części auta i elementy stosów powstają dopiero przy zderzeniu, a karta dopiero wtedy kompilowała ich shadery (190 ms). */ void Spares(AActor* Car);
-	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Parts; struct FTuft { UInstancedStaticMeshComponent* C; FBox Box; bool bOn; }; TArray<FTuft> Tufts; int32 TuftAt = -1; /** Kwadraty lasu przy śledzeniu ścieżek. Rays: 0 wszystkie promienie, 1 tylko kamera i cienie, 2 żadne. */ struct FWood { UInstancedStaticMeshComponent* C; FBox Box; int32 Rays; }; TArray<FWood> Woods; int32 WoodAt = -1, Thrift = 15; /** Nocne lampy: dalekie są wygaszone, bo na ekranie ich plama światła ma ułamek piksela, a każda kosztuje. Power: pełna jasność, On: jaka część świeci. */ struct FLamp { class UPointLightComponent* P; FVector2D At; float Power, Far, On; }; TArray<FLamp> Lamps; int32 LampAt = -1; FVector2D LampEye = FVector2D::ZeroVector;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Parts; struct FTuft { UInstancedStaticMeshComponent* C; FBox Box; bool bOn; }; TArray<FTuft> Tufts; int32 TuftAt = -1; /** Kwadraty lasu przy śledzeniu ścieżek. Rays: 0 wszystkie promienie, 1 tylko kamera i cienie, 2 żadne. */ struct FWood { UInstancedStaticMeshComponent* C; FBox Box; int32 Rays; }; TArray<FWood> Woods; int32 WoodAt = -1, Thrift = 15; /** Nocne lampy: dalekie są wygaszone, bo na ekranie ich plama światła ma ułamek piksela, a każda kosztuje. Power: pełna jasność, On: jaka część świeci. */ struct FLamp { class UPointLightComponent* P; FVector2D At; float Power, Far, On; bool bRasterOnly; }; TArray<FLamp> Lamps; int32 LampAt = -1; FVector2D LampEye = FVector2D::ZeroVector;
 	// ruchome otoczenie: DriftRoadside.cpp
 	/** Drzewa widoczne albo niewidoczne dla promieni zwykłego światła (FDriftQuality::LeafRays); zmienia się od razu po zmianie jakości. */
-public: void Leaves(bool bShow); private: bool bLeaves = false;
+public:
+	void RenderMode(bool bPt, bool bLeafRays, const FVector& Eye);
+private:
+	enum class EFoliageRays { Always, LumenOrPathTracing, PathTracingOnly, NearCamera };
+	struct FFoliageRender
+	{
+		UInstancedStaticMeshComponent* Component;
+		EFoliageRays Rays;
+		bool bFreezeWpo;
+		bool bSkipIndirect;
+	};
+	TArray<FFoliageRender> Foliage;
+	bool bRenderPt = false, bLeaves = false;
+	static void SetFoliageRender(const FFoliageRender& F, bool bPt, bool bLeafRays);
 	struct FSlot { UInstancedStaticMeshComponent* C = nullptr; int32 I = -1; FTransform At; }; TMap<FString, TArray<UInstancedStaticMeshComponent*>> ByName; TMap<FString, UStaticMeshComponent*> Placed; TArray<UInstancedStaticMeshComponent*> Trees; TArray<FSlot> PieceAt, PebbleAt, PostAt; TSet<int64> Moved;
 	struct FSway { FSlot Slot; double X = 0, Z = 0; }; TArray<FSway> Sways; struct FBody { UPrimitiveComponent* C = nullptr; bool bRest = false; int32 Mesh = -1; }; /** Elementy stosów oraz zgniecione odmiany, wczytane z góry, żeby zderzenie nie czekało na dysk. */ UPROPERTY() TMap<int32, TObjectPtr<UStaticMesh>> Spare; UPROPERTY() TObjectPtr<UMaterialInterface> Chip; TMap<int32, FBody> Bodies; UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Loose; UPROPERTY() TMap<int32, TObjectPtr<UProceduralMeshComponent>> Rails;
 	void Put(const FSlot& S, const FTransform& T); UPrimitiveComponent* MakeBody(const drift::Scenery& S, const drift::Body& B); UProceduralMeshComponent* MakeSheet(UMaterialInterface* M, const FVector& Origin); void Restore(drift::Scenery& S); void Drop(UPrimitiveComponent* C);

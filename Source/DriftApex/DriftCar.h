@@ -28,6 +28,7 @@ public:
 	/** Droga trasy bez końca, ułożona przed Setup. */ std::shared_ptr<drift::Route> Way; bool Setup(const FDriftRace& R, bool bBot); /** Próby: auto jedzie samo. */ void Bot(bool bOn) { if (Run) Run->auto_ = bOn; }
 	/** Menu: ustawienia od razu, pauza, przejazd od nowa i wynik w JSON (pola jak w src/game/race.js, finish). */ void Apply(const FDriftSettings& S); void Pause(bool bOn) { bPause = bOn; if (drift::Sound* A = Snd()) A->Active(!bOn); } void Again(); FString ResultJson(bool bFinished) const;
 	/** Kamera 0..6: izometryczna, bliska, daleka, obrotowa, za autem, z maski, z kabiny. */ void SetCam(int32 I); int32 GetCam() const { return CamMode; } /** Ekran ładowania: na kilka klatek zakłada wszystkim autom ledwo widoczne wgniecenie. Pogięta blacha ma przy path tracingu własne shadery i pierwsze zderzenie zatrzymywało obraz na 100–250 ms. */ void Crumple(bool bOn);
+	/** Pod planszą przełączania path tracingu, przy zatrzymanym aucie: widok z kabiny, wgniecenie i po jednej niewidocznej cząstce, czyli to, co ekran ładowania pokazuje karcie w trybie z początku jazdy. */ void WarmUp(bool bOn);
 	virtual void Tick(float Dt) override;
 	const drift::Run* GetRun() const { return Run.Get(); } drift::Scenery* GetRoad() const { return Road.Get(); } /** Trasa, na której widać potrącone przedmioty i pogięte bandy. */ UPROPERTY() TObjectPtr<class ADriftTrackActor> Track; void Attach(ADriftTrackActor* T);
 	/** Test zderzeń: czyści trasę i wypuszcza auto z prędkością V (m/s), obrócone o Turn. Eye: stała kamera obok drogi (metry wzdłuż, w bok i w górę od miejsca startu). */
@@ -44,6 +45,8 @@ public:
 private:
 	/** Dźwięk oryginału liczony na żywo; bez karty dźwiękowej wskaźnik jest pusty. */ UPROPERTY() TObjectPtr<class UDriftSynth> Synth; drift::Sound* Snd() const; void Noise(double Dt, int32 Gear); bool bWasLim = false; double LastBump = -1, LastKnock = -1, LastBrush = -1; bool bCracked = false; UPROPERTY() TObjectPtr<ADriftFx> Fx; void Particles(double Dt, bool bWarm);
 public:
+	void RenderMode(bool bPt);
+	bool bWarmUp = false, bWarmCut = false; int32 WarmCam = 4; TArray<double> WarmEye; TSet<UDriftModel*> Creased; /** Obraz zatrzymanego auta bez ruchu czasu. */ void Still(bool bWarm);
 	ADriftFx* GetFx() const { return Fx; } /** Strzał z wydechu po zmianie biegu albo na ograniczniku. */ void Backfire();
 private:
 

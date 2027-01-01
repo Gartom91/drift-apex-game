@@ -74,11 +74,30 @@ bool ADriftCar::Setup(const FDriftRace& R, bool bBot)
 void ADriftCar::Apply(const FDriftSettings& S) { Opt = S; if (!Run) return; Run->sim.car.assist = S.Assist; Run->sim.car.automatic = S.bAuto; if (S.Cam != CamMode) SetCam(S.Cam); }
 void ADriftCar::SetCam(int32 I) { CamMode = (I % 7 + 7) % 7; bCut = true; }
 /** Przejazd od nowa: naprawiona trasa i auta, rywale na polach startowych, odliczanie. */
+void ADriftCar::RenderMode(bool bPt)
+{
+	if (Model) Model->RenderMode();
+	for (UDriftModel* Rival : Others)
+		if (Rival) Rival->RenderMode();
+	if (Fx) Fx->RenderMode(bPt);
+}
 void ADriftCar::Crumple(bool bOn)
 {
-	if (!Model || !Run) return; drift::Dent D{}; D.y = .4; D.z = 1; D.dz = -1; D.depth = .0005; D.across = D.up = D.deep = .05; const auto Do = [&](UDriftModel* M, const Damage& Q) { if (!M) return; if (bOn) M->Dent(D, 1); else M->Mend(); M->Refresh(Q); };
-	Do(Model, Run->dmg); for (int32 I = 0; I < Others.Num() && I < int32(Field.size()); I++) Do(Others[I], Field[I]->wounds.dmg);
+	if (!Model || !Run) return; drift::Dent D{}; D.y = .4; D.z = 1; D.dz = -1; D.depth = .0005; D.across = D.up = D.deep = .05;
+	// auta już pogięte mają te shadery i muszą zachować swoje wgniecenia
+	const auto Do = [&](UDriftModel* M, const Damage& Q) { if (!M || (bOn ? M->Dented() : !Creased.Contains(M))) return; if (bOn) { M->Dent(D, 1); Creased.Add(M); } else M->Mend(); M->Refresh(Q); };
+	Do(Model, Run->dmg); for (int32 I = 0; I < Others.Num() && I < int32(Field.size()); I++) Do(Others[I], Field[I]->wounds.dmg); if (!bOn) Creased.Reset();
 }
+void ADriftCar::WarmUp(bool bOn)
+{
+	if (bOn == bWarmUp || !Model || !Run) return; bWarmUp = bOn;
+	// wygładzony stan kamery i krople na szkle: cięcie i kabina je zerują, a gracz ma po planszy zobaczyć ten sam kadr, a nie dojeżdżanie obiektywu od nowa. Wraca przed cząstkami, bo dym rzednie tuż przed okiem. Kamera wybrana w tej samej pauzie czeka jeszcze na cięcie i ma je dostać
+	double* const Eye[] = {&CutH, &CamYaw, &CamY, &CamF, &CamSp, &CamAc, &CamLat, &CamG, &CamLook, &CamSway, &TopAz, &TopD, &TopP, &TopLx, &TopLz, &TopSp, &TopF, &TopAt.X, &TopAt.Y, &TopAt.Z, &FDriftGrade::WetNow};
+	if (bOn) { WarmCam = CamMode; bWarmCut = bCut; WarmEye.Reset(); for (const double* V : Eye) WarmEye.Add(*V); SetCam(6); } else { SetCam(WarmCam); bCut = bWarmCut; for (int32 I = 0; I < WarmEye.Num(); I++) *Eye[I] = WarmEye[I]; }
+	Crumple(bOn); Still(bOn); if (bOn) return;
+	if (const APlayerController* Pc = Cast<APlayerController>(GetController())) if (Pc->PlayerCameraManager) Pc->PlayerCameraManager->SetGameCameraCutThisFrame(); Cam->NotifyCameraCut();
+}
+void ADriftCar::Still(bool bWarm) { Show(0); /* wnętrze pokazuje i chowa tylko Show */ Camera(0, bWarm || bCut); Soft(0); Particles(0, bWarm); }
 void ADriftCar::Again() { if (GEngine) GEngine->ForceGarbageCollection(false); /* w trakcie jazdy silnik nie sprząta, bo to przycina obraz */ Ruts.Clear(); Washed(); Run->Restart(); for (auto& V : Field) { V->Grid(); V->wounds.Mend(); } for (int32 I = 0; I < Others.Num(); I++) { Others[I]->Mend(); Others[I]->Refresh(Field[I]->wounds.dmg); Others[I]->Pose(Field[I]->view, Field[I]->sim.car, &Field[I]->wounds.dmg, 0, 0); } Place = Field.size() + 1; View = Run->sim.view; Acc = 0; DoneT = Flash = 0; Laps = Crashes = Hops = 0; bTold = false; Camera(0, true); Countdown(); if (UDriftMenu* M = UDriftMenu::Get(this)) M->ResetRun(); }
 /** Liczby, których potrzebuje ekran wyniku, sklep i kariera. */
 FString ADriftCar::Line() const { const Simulation& S = Run->sim; return FString::Printf(TEXT("%.0f km/h, gaz %.2f, hamulec %.2f, ręczny %.0f, skręt %.2f, gałka %.2f, bieg %d, automat %d, kamera %d, asysta %d, poślizg %.0f°, wibracje %.2f/%.2f, pauza %d, powroty %d"), S.car.speed * 3.6, Run->in.throttle, Run->in.brake, Run->in.handbrake, S.car.steer, Run->analog, S.car.gear, S.car.automatic ? 1 : 0, CamMode, int32(S.car.assist), S.car.beta / kDeg, FPlatformTime::Seconds() < RumbleTill ? RumbleS : 0, FPlatformTime::Seconds() < RumbleTill ? RumbleW : 0, bPause ? 1 : 0, Run->returns); }
@@ -119,7 +138,7 @@ void ADriftCar::Tick(float DeltaTime)
 	if (bStep) DeltaTime = 1.f / 60; // próby ze zdjęciami: każda klatka to 1/60 s, choćby zapis zdjęcia trwał dłużej
 	// próby menu: -DriftFast=8 liczy przejazd osiem razy szybciej, tymi samymi krokami co zwykle
 	static const int32 Fast = [] { int32 N = 1; FParse::Value(FCommandLine::Get(), TEXT("DriftFast="), N); return FMath::Clamp(N, 1, 32); }(); static bool bInner = false; if (Fast > 1 && !bInner) { bInner = true; for (int32 I = 1; I < Fast; I++) Tick(DeltaTime); bInner = false; }
-	Super::Tick(DeltaTime); if (!Run) return; if (Air) Air->t = GetWorld()->GetTimeSeconds(); if (bFreeze) { Run->sim.blow = Air ? Air->Speed(Run->sim.car.x, Run->sim.car.z) : 0; if (static double Told = 0; Air && Air->t - Told > 1) { Told = Air->t; UE_LOG(LogDrift, Display, TEXT("Wiatr w %.1f s: %.1f m/s, rusza się %d drzew"), Air->t, Run->sim.blow, Track ? Track->Forest.Moving : 0); } Soft(0); Particles(FMath::Min(DeltaTime, .1f), false); return; } if (bPark) { Soft(0); Camera(0, false); /* bez cięcia: obraz składa się z kolejnych klatek jak w zwykłej jeździe */ Particles(0, false); return; } if (DemoT > 0 && (DemoT -= DeltaTime) <= 0) { bPark = true; const Simulation& Q = Run->sim; UE_LOG(LogDrift, Display, TEXT("Stop: s %.1f, d %.2f, koła: woda %.2f %.2f %.2f %.2f, ślad %.2f %.2f %.2f %.2f"), Q.s, Q.proj.d, Q.car.wheels[0].water, Q.car.wheels[1].water, Q.car.wheels[2].water, Q.car.wheels[3].water, Q.car.wheels[0].carry, Q.car.wheels[1].carry, Q.car.wheels[2].carry, Q.car.wheels[3].carry); } if (bPause) { Rumble(0, 0, 0); RumbleTill = 0; return; } if (bHold) { Soft(0); Camera(0, true); Particles(0, true); return; } static const bool bRaw = FParse::Param(FCommandLine::Get(), TEXT("DriftNierowno")); const double Dt = bStep || bRaw || bInner || Fast > 1 ? double(DeltaTime) : Even(DeltaTime); Wall += DeltaTime; ReadInput(Dt); Simulation& S = Run->sim; bool bSnap = false; Clock += Dt;
+	Super::Tick(DeltaTime); if (!Run) return; if (Air) Air->t = GetWorld()->GetTimeSeconds(); if (bFreeze) { Run->sim.blow = Air ? Air->Speed(Run->sim.car.x, Run->sim.car.z) : 0; if (static double Told = 0; Air && Air->t - Told > 1) { Told = Air->t; UE_LOG(LogDrift, Display, TEXT("Wiatr w %.1f s: %.1f m/s, rusza się %d drzew"), Air->t, Run->sim.blow, Track ? Track->Forest.Moving : 0); } Soft(0); Particles(FMath::Min(DeltaTime, .1f), false); return; } if (bPark) { Soft(0); Camera(0, false); /* bez cięcia: obraz składa się z kolejnych klatek jak w zwykłej jeździe */ Particles(0, false); return; } if (DemoT > 0 && (DemoT -= DeltaTime) <= 0) { bPark = true; const Simulation& Q = Run->sim; UE_LOG(LogDrift, Display, TEXT("Stop: s %.1f, d %.2f, koła: woda %.2f %.2f %.2f %.2f, ślad %.2f %.2f %.2f %.2f"), Q.s, Q.proj.d, Q.car.wheels[0].water, Q.car.wheels[1].water, Q.car.wheels[2].water, Q.car.wheels[3].water, Q.car.wheels[0].carry, Q.car.wheels[1].carry, Q.car.wheels[2].carry, Q.car.wheels[3].carry); } if (bPause) { Rumble(0, 0, 0); RumbleTill = 0; if (bWarmUp) Still(true); return; } if (bHold) { Still(true); return; } static const bool bRaw = FParse::Param(FCommandLine::Get(), TEXT("DriftNierowno")); const double Dt = bStep || bRaw || bInner || Fast > 1 ? double(DeltaTime) : Even(DeltaTime); Wall += DeltaTime; ReadInput(Dt); Simulation& S = Run->sim; bool bSnap = false; Clock += Dt;
 	if (CountT > 0)
 	{
 		CountT -= Dt; const int32 N = FMath::CeilToInt32(CountT / 0.8); if (N != LastCount && N > 0) { LastCount = N; Say(TEXT("count"), FString::FromInt(N)); if (drift::Sound* A = Snd()) A->Ui("count"); } if (CountT <= 0) { Say(TEXT("count"), TEXT("START")); if (drift::Sound* A = Snd()) A->Ui("go"); UE_LOG(LogDrift, Display, TEXT("Odliczanie: start")); }
@@ -371,7 +390,7 @@ void ADriftCar::Camera(double Dt, bool bSnap)
 /** Z góry auto i droga przed nim są zawsze widoczne: okno (Shaders/Cut.ush) jedzie z autem, a im szybciej, tym sięga dalej do przodu. */
 void ADriftCar::Reveal(double Dt, bool bSnap)
 {
-	if (!Track) return; if (!bHold && !bFreeze && Clock > 2) Track->Rehearse(this); const bool bTop = CamMode < 4; Track->Cutaway(bTop, DriftSpace::Pos(Run->sim.car.x, Run->sim.car.y, Run->sim.car.z)); FDriftGrade::bTop = bTop; FDriftQuality::Above(bTop, false, CamMode == 6); if (bTop != bAbove) { bAbove = bTop; FDriftGrade::Clear(GetWorld(), bTop); } if (!bTop) return; if (!CutSet) CutSet = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Drift/Materials/MPC_Cut.MPC_Cut")); if (!CutSet) return;
+	if (!Track) return; if (!bHold && !bFreeze && Clock > 2) Track->Rehearse(this); const bool bTop = CamMode < 4; Track->Cutaway(bWarmUp ? WarmCam < 4 : bTop, DriftSpace::Pos(Run->sim.car.x, Run->sim.car.y, Run->sim.car.z)); FDriftGrade::bTop = bTop; FDriftQuality::Above(bTop, false, CamMode == 6); if (bTop != bAbove) { bAbove = bTop; FDriftGrade::Clear(GetWorld(), bTop); } if (!bTop) return; if (!CutSet) CutSet = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Drift/Materials/MPC_Cut.MPC_Cut")); if (!CutSet) return;
 	const double Sp = Run->sim.car.speed; const Proj P = Path->At(Run->sim.s); CutH = bSnap ? P.h : CutH + wrapPi(P.h - CutH) * (1 - std::exp(-Dt * 4)); const FVector D = DriftSpace::Dir(std::sin(CutH), 0, std::cos(CutH)), A = DriftSpace::Pos(View.x, View.y, View.z);
 	UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), CutSet, TEXT("Cut"), FLinearColor(float(A.X), float(A.Y), float(A.Z), float(24 + Sp * .45))); UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), CutSet, TEXT("CutD"), FLinearColor(float(D.X), float(D.Y), float(5 + Sp * .35), float(P.hw + 3.5)));
 }

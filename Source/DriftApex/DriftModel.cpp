@@ -87,9 +87,18 @@ void UDriftModel::Row(const FVector4f (&V)[6], float Weight)
 }
 /** Path tracing. Wgniecenia robi materiał, więc promienie muszą dostać przeliczoną siatkę. Dla takich kształtów silnik podaje wektory ruchu dopiero w kroku, który przy śledzeniu ścieżek nie działa, i auto by się smużyło:
 	całe auto obywa się bez przesunięć, a pogięte ma kopię o parę milimetrów większą, niewidoczną dla promieni, która podaje sam ruch. */
+void UDriftModel::RenderMode()
+{
+	for (FPart& Part : Parts) Rays(Part);
+}
 void UDriftModel::Rays(FPart& P)
 {
-	if (!FDriftQuality::PathTracing() || !P.C || P.Part != TEXT("body")) return; const bool bBent = DentW.Num() > 0; P.C->SetEvaluateWorldPositionOffset(bBent); P.C->SetEvaluateWorldPositionOffsetInRayTracing(bBent); if (P.Mat == TEXT("glass") || P.Mat == TEXT("lens")) return;
+	if (!P.C || P.Part != TEXT("body")) return;
+	const bool bPt = FDriftQuality::PathTracing();
+	const bool bBent = bPt && DentW.Num() > 0;
+	P.C->SetEvaluateWorldPositionOffset(!bPt || bBent);
+	P.C->SetEvaluateWorldPositionOffsetInRayTracing(bBent);
+	if (P.Mat == TEXT("glass") || P.Mat == TEXT("lens")) return;
 	if (bBent && !P.Twin && P.C->IsRegistered()) { UStaticMeshComponent* T = NewObject<UStaticMeshComponent>(GetOwner()); T->SetMobility(EComponentMobility::Movable); T->SetupAttachment(P.C); T->SetStaticMesh(P.C->GetStaticMesh()); T->SetMaterial(0, UMaterial::GetDefaultMaterial(MD_Surface)); T->SetRelativeScale3D(FVector(1.004)); T->SetCollisionEnabled(ECollisionEnabled::NoCollision); T->SetGenerateOverlapEvents(false); T->SetCastShadow(false); T->SetVisibleInRayTracing(false); T->RegisterComponent(); P.Twin = T; Kept.Add(T); }
 	if (P.Twin) P.Twin->SetVisibility(bBent && P.C->GetVisibleFlag());
 }

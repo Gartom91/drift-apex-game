@@ -17,6 +17,7 @@ class FDriftLife
 {
 public:
 	void Setup(AActor& Owner, const drift::Track& P, drift::World& W, const FDriftTheme& T, uint32 Seed, const class FDriftPlants* Green); /** Wszystko wraca na swoje miejsca. */ void Reset();
+	void RenderMode(bool bPt);
 	struct FCar { double X, Z, Vx, Vz; }; /** Przedmiot na chodniku, który trzeba obejść: środek i połowy boków w układzie obróconym jak w drift::Solid. */ struct FBlock { double X, Z, C, S, Hx, Hz; /** Spód i wysokość w metrach oraz miejsce podstawy: słup zajmuje tylko swoją podstawę, a rzecz wisząca nad głowami niczego. */ double Y, H, Bx, Bz; }; TFunction<void(TArray<FBlock>&)> Blocks; /** S: miejsce gracza na trasie; Time: czas świata w sekundach. */ void Step(double Time, double S, const drift::Breeze* Air, TConstArrayView<FCar> Cars, bool bSoil);
 	/** Odgłosy do zagrania w tej klatce. */ enum ECue { Wings, Caw, Chirp }; struct FCue { ECue Kind; double X, Z, K; }; TArray<FCue> Cues; int32 Num() const { return All.Num(); } /** Najdłuższe liczenie jednej klatki, ms. */ double Worst = 0; FString Tell() const;
 private:
@@ -31,6 +32,7 @@ class FDriftTraffic
 {
 public:
 	/** Folder: katalog siatek trasy; Decks: ustawienie wiaduktów, x wzdłuż trasy. */ void Setup(AActor& Owner, const FString& Folder, TConstArrayView<FTransform> Decks, uint32 Seed); void Step(double Time, const FVector& Eye);
+	void RenderMode(bool bPt);
 private:
 	struct FKind { UDriftFauna* Body = nullptr; UDriftFauna* Glass = nullptr; double Half = 2.3; int32 Used = 0; }; TArray<FKind> Kinds; UDriftFauna* Lamps = nullptr; struct FRide { int32 Kind = 0, Slot = 0, Near = 0, Lane = 1, Deck = -1; double Off = 0, X = 0; }; TArray<FRide> Rides; TArray<FTransform> At; int32 Now[2] = {-1, -1}; static constexpr double Long = 78;
 };

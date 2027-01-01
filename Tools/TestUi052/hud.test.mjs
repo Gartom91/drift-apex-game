@@ -243,8 +243,9 @@ describe('Wrap() ekranu ładowania', () => {
 // ── cień napisów: 25 → 6 rysowań ──────────────────────────────────────────────
 describe('cień napisów HUD: 6 zamiast 25 rysowań', () => {
   const git = (...a) => { try { return execFileSync('git', ['-C', P('.'), ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r\n/g, '\n'); } catch { return null; } };
-  const old = git('show', 'HEAD:Source/DriftApex/DriftHud.cpp');
-  const oldCopies = () => { const m = /static const double R\[\] = \{([^}]+)\}, W\[\] = \{([^}]+)\}; for \(int32 J = 0; J < 4; J\+\+\) \{ const int32 N = J \? 8 : 1;/.exec(old); assert.ok(m, 'brak starego cienia w HEAD'); const R = m[1].split(',').map(Number), W = m[2].split(',').map(Number); return R.map((r, j) => ({ r, a: W[j], n: j ? 8 : 1 })); };
+  // punkt odniesienia to ostatni commit ze starym cieniem (0.5.1); HEAD po commicie 0.5.2 ma już nowy
+  const old = git('show', 'a2a84d2:Source/DriftApex/DriftHud.cpp');
+  const oldCopies = () => { const m = /static const double R\[\] = \{([^}]+)\}, W\[\] = \{([^}]+)\}; for \(int32 J = 0; J < 4; J\+\+\) \{ const int32 N = J \? 8 : 1;/.exec(old); assert.ok(m, 'brak starego cienia w 0.5.1'); const R = m[1].split(',').map(Number), W = m[2].split(',').map(Number); return R.map((r, j) => ({ r, a: W[j], n: j ? 8 : 1 })); };
   const dirs = (g) => [...g.matchAll(/\{(-?[\d.]+), (-?[\d.]+)\}/g)].map((m) => [Number(m[1]), Number(m[2])]);
   const nu = () => { const a = /D1\[4\]\[2\] = (\{\{[^;]*?\}\}), D2\[2\]\[2\] = (\{\{[^;]*\}\})/.exec(src); assert.ok(a, 'brak D1[4][2]/D2[2][2] w Text()'); const d1 = dirs(a[1]), d2 = dirs(a[2]); return { d1, d2, n1: d1.length, n2: d2.length, n: d1.length + d2.length }; };
   test('liczby rysowań w źródle: stary cień 25, nowy 6 (4 + 2); komentarz w kodzie mówi prawdę', () => {
@@ -260,7 +261,7 @@ describe('cień napisów HUD: 6 zamiast 25 rysowań', () => {
   test('razem z rysowaniem samego napisu (cień + 1, a dla małego pisma + 2) łączna liczba rysowań spada o 73% i 70%: 26→7 i 27→8 (informacyjnie)', (t) => {
     const n = nu().n; for (const [o, k] of [[26, 1], [27, 2]]) t.diagnostic(`${o}→${n + k}: ${((1 - (n + k) / o) * 100).toFixed(1)}%`); assert.ok(1 - (n + 1) / 26 > .70 && 1 - (n + 2) / 27 > .65);
   });
-  test('wygląd: szczytowa nieprzezroczystość cienia przy samej literze (wszystkie kopie się nakładają) nie jest mniejsza niż w starym', { skip: !old && 'brak git/HEAD do porównania ze starym cieniem' }, (t) => {
+  test('wygląd: szczytowa nieprzezroczystość cienia przy samej literze (wszystkie kopie się nakładają) nie jest mniejsza niż w starym', { skip: !old && 'brak commitu 0.5.1 do porównania ze starym cieniem' }, (t) => {
     const peakOld = old ? 1 - oldCopies().reduce((p, c) => p * (1 - c.a) ** c.n, 1) : NaN; const { n1, n2 } = nu(); const peakNew = 1 - (1 - .42) ** n1 * (1 - .22) ** n2;
     t.diagnostic(`szczyt starego cienia ${(peakOld * 100).toFixed(0)}%, nowego ${(peakNew * 100).toFixed(0)}%`); assert.ok(peakNew > peakOld);
   });

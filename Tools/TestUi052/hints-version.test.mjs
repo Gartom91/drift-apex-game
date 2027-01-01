@@ -32,23 +32,29 @@ describe('numer wersji', () => {
   test('wersja w menu nie przechodzi przez tłumaczenia (stały napis, nie klucz tabeli)', () => {
     const t = bundleTable(); assert.ok(![...t.keys()].some((k) => k.includes(VER)), 'numer wersji trafił do tabeli tłumaczeń');
   });
-  // README opisuje publiczne wydanie na GitHubie (0.5.1 = ostatnie opublikowane) i instrukcję przejścia na 0.5.2: to celowe, dopóki 0.5.2 nie zostanie opublikowane.
+  // README opisuje publiczne wydanie na GitHubie (0.5.2) i osobno migrację profilu z poprzedniego wydania (0.5.1).
   const semver = (v) => v.split('.').map(Number); const cmp = (x, y) => { const a = semver(x), b = semver(y); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
   for (const [f, lang] of [['README.md', 'en'], ['README.pl.md', 'pl']]) {
-    describe(`${f}: publiczna wersja 0.5.1 i przejście na ${VER}`, () => {
-      const t = read(f); const dl = /\*\*\[DRIFT \/\/ APEX (\d+\.\d+\.\d+) beta\]\(https:\/\/github\.com\/[^)]*\/releases\/latest\)\*\*/.exec(t); const PUB = dl?.[1];
-      test('link pobierania wskazuje /releases/latest z numerem ostatniego opublikowanego wydania, nie nowszym niż projekt', () => { assert.ok(dl, 'brak linku do wydania'); assert.equal(PUB, '0.5.1'); assert.ok(cmp(PUB, VER) <= 0, `README obiecuje ${PUB} > ${VER}`); });
-      test('folder w instrukcji rozpakowania nosi numer publicznego wydania (DRIFT-APEX-0.5.1-beta), spójny z linkiem', () => { assert.ok(t.includes(`DRIFT-APEX-${PUB}-beta`)); const all = [...t.matchAll(/DRIFT-APEX-(\d+\.\d+\.\d+)-beta/g)].map((m) => m[1]).filter((v) => v !== VER); assert.deepEqual([...new Set(all)], [PUB]); });
+    describe(`${f}: publiczna wersja ${VER} i migracja z 0.5.1`, () => {
+      const t = read(f); const dl = /\*\*\[DRIFT \/\/ APEX (\d+\.\d+\.\d+) beta\]\(https:\/\/github\.com\/[^)]*\/releases\/latest\)\*\*/.exec(t); const PUB = dl?.[1]; const PREV = '0.5.1';
+      const h = lang === 'en' ? `### Moving your profile to ${VER}` : `### Przenoszenie profilu do ${VER}`;
+      const at = t.indexOf(h), end = t.indexOf('\n## ', at), sec = at < 0 ? '' : t.slice(at, end < 0 ? t.length : end), rest = at < 0 ? t : t.slice(0, at) + (end < 0 ? '' : t.slice(end));
+      const folders = (x) => [...new Set([...x.matchAll(/DRIFT-APEX-(\d+\.\d+(?:\.\d+)?)-beta/g)].map((m) => m[1]))];
+      test('link pobierania wskazuje /releases/latest z numerem ostatniego opublikowanego wydania, nie nowszym niż projekt', () => { assert.ok(dl, 'brak linku do wydania'); assert.equal(PUB, VER); assert.equal(PUB, '0.5.2'); assert.ok(cmp(PUB, VER) <= 0, `README obiecuje ${PUB} > ${VER}`); });
+      test('instrukcja pobrania i rozpakowania nosi tylko numer publicznego wydania (DRIFT-APEX-0.5.2-beta), spójny z linkiem', () => {
+        assert.ok(rest.includes(`DRIFT-APEX-${PUB}-beta`)); assert.deepEqual(folders(rest), [PUB], 'poza sekcją migracji nie ma folderów innych wydań');
+        assert.deepEqual([...new Set([...t.matchAll(/APEX (\d+\.\d+\.\d+) beta/g)].map((m) => m[1]))], [PUB], 'każda nazwa wydania w opisie');
+      });
       test(`sekcja przejścia na ${VER}: zasady kopiowania profilu (pierwszy poprawny profil.json, bieżąca instalacja przed starszymi, oryginał zostaje, %LOCALAPPDATA% ma pierwszeństwo, ręczne kopiowanie)`, () => {
-        const h = lang === 'en' ? `### Moving your profile to ${VER}` : `### Przenoszenie profilu do ${VER}`; assert.ok(t.includes(h), h); const sec = t.slice(t.indexOf(h)); assert.ok(sec.includes('DriftApex\\Saved\\profil.json') && sec.includes('%LOCALAPPDATA%\\DriftApex\\Saved\\profil.json'));
-        assert.ok(sec.includes(`DRIFT-APEX-${PUB}-beta`)); assert.ok((sec.match(new RegExp(VER.replace(/\./g, '\\.'), 'g')) || []).length >= 2, 'numer bieżącego wydania w sekcji');
+        assert.ok(sec, h); assert.ok(sec.includes('DriftApex\\Saved\\profil.json') && sec.includes('%LOCALAPPDATA%\\DriftApex\\Saved\\profil.json'));
+        assert.deepEqual(folders(sec), [PREV], 'migracja wskazuje folder poprzedniego wydania'); assert.ok(sec.includes(lang === 'en' ? `When upgrading to ${VER}, extract the new folder alongside \`DRIFT-APEX-${PREV}-beta\`` : `Przy aktualizacji do ${VER} rozpakuj nowy folder obok \`DRIFT-APEX-${PREV}-beta\``), 'wzmianka o migracji z 0.5.1'); assert.ok((sec.match(new RegExp(VER.replace(/\./g, '\\.'), 'g')) || []).length >= 2, 'numer bieżącego wydania w sekcji');
         assert.ok(lang === 'en' ? /descending version order/.test(sec) && /original stays/i.test(sec) && /takes priority/.test(sec) : /od najwyższego numeru wersji/.test(sec) && /Oryginał zostaje/.test(sec) && /pierwszeństwo/.test(sec));
       });
       test('opisana kolejność zgadza się z kodem DriftMenu::LoadProfile: istniejący profil w %LOCALAPPDATA% wygrywa, potem bieżąca instalacja, potem starsze wydania; oryginał nie jest usuwany', () => {
         const lp = /FString UDriftMenu::LoadProfile\(\)[\s\S]*?\n\}\n/.exec(menuCpp)?.[0] ?? ''; assert.ok(lp, 'brak LoadProfile');
         assert.ok(menuCpp.includes('return FPaths::ConvertRelativePathToFull(Local / TEXT("DriftApex/Saved/profil.json"));') && menuCpp.includes('const FString Local = FPlatformProcess::UserSettingsDir();'), 'cel: UserSettingsDir (%LOCALAPPDATA%)');
         const i0 = lp.indexOf('if (Exists(Target)) return ReadTarget();'), i1 = lp.indexOf('TArray<FString> LegacyPaths = {FPaths::ProjectSavedDir() / TEXT("profil.json"), ProjectDir / TEXT("Saved/profil.json")};'), i2 = lp.indexOf('AddPreviousReleaseProfiles(ProjectDir, LegacyPaths);'); assert.ok(i0 > 0 && i0 < i1 && i1 < i2, 'kolejność: cel, bieżąca instalacja, starsze wydania');
-        assert.ok(lp.includes('if (FPaths::IsSamePath(Legacy, Target) || !Exists(Legacy)) continue;') && lp.includes('if (!Read(Legacy, Text))') && lp.includes('if (!Save(Text))'), 'pierwszy poprawny; uszkodzony pomijany, kopia przez Save'); assert.ok(!/DeleteFile|MoveFile|Delete\(|IFileManager::Get\(\)\.Move/.test(lp), 'oryginał musi zostać');
+        assert.ok(lp.includes('if (FPaths::IsSamePath(Legacy, Target) || !Exists(Legacy)) continue;') && lp.includes('if (!Read(Legacy, Text))') && lp.includes('if (!SaveProfile(Text))'), 'pierwszy poprawny; uszkodzony pomijany, kopia przez Save'); assert.ok(!/DeleteFile|MoveFile|Delete\(|IFileManager::Get\(\)\.Move/.test(lp), 'oryginał musi zostać');
         assert.ok(menuCpp.includes('if (!Older || Older.GetValue() >= Current.GetValue()) continue;') && menuCpp.includes('if (A.Version != B.Version) return A.Version > B.Version;') && menuCpp.includes('if (A.Modified != B.Modified) return A.Modified > B.Modified;') && menuCpp.includes('const FString Prefix = TEXT("DRIFT-APEX-");') && menuCpp.includes('const FString Suffix = TEXT("-beta");'));
       });
       test('model wyboru starszych wydań: tylko niższe od bieżącego, malejąco po numerze (0.10 > 0.9), przy remisie nowszy plik; błędne nazwy folderów pomijane', () => {
@@ -60,7 +66,10 @@ describe('numer wersji', () => {
         assert.deepEqual(pick('0.10.0', [{ n: '0.2.0' }, { n: '0.9.0' }, { n: '0.10.0' }, { n: '0.11.0' }]), ['0.9.0', '0.2.0']); assert.deepEqual(pick('0.5.2', [{ n: '0.5.1', m: 1 }, { n: '0.5.1', m: 9 }]), ['0.5.1', '0.5.1']); assert.equal(key('0.5'), key('0.5.0'));
       }); });
   }
-  test('oba README (EN i PL) mają tę samą wersję w linku i w folderze', () => { const v = (f) => /APEX (\d+\.\d+\.\d+) beta/.exec(read(f))?.[1]; assert.equal(v('README.md'), v('README.pl.md')); });
+  test('oba README (EN i PL) mają tę samą wersję w linku, te same foldery wydań i ten sam adres pobrania', () => {
+    const v = (f) => { const t = read(f); return { link: /APEX (\d+\.\d+\.\d+) beta\]\((https:[^)]*)\)/.exec(t)?.slice(1), folders: [...t.matchAll(/DRIFT-APEX-(\d+\.\d+\.\d+)-beta/g)].map((m) => m[1]).sort() }; };
+    assert.ok(v('README.md').link); assert.deepEqual(v('README.md'), v('README.pl.md'));
+  });
   test('paczka menu.html jest świeższa niż Web/*.js (po zmianie źródeł trzeba puścić Tools/menu.mjs)', () => {
     const b = mtime('Content', 'Web', 'menu.html'); const stale = fs.readdirSync(P('Web')).filter((f) => f.endsWith('.js') && mtime('Web', f) > b + 1000);
     assert.deepEqual(stale, [], 'nowsze od menu.html: ' + stale.join(', '));
@@ -149,7 +158,7 @@ describe('ostrzeżenie o profilu: styl i dane z silnika', () => {
     const css = read('Web', 'menu.css'); assert.ok(/\.profile-warning\{[^}]*overflow-wrap:anywhere/.test(css)); assert.ok(/\.profile-warning small\{/.test(css)); assert.ok(html.includes('.profile-warning{')); assert.ok(html.includes('profile-warning'));
   });
   test('C++ wysyła profileWarning i profilePath w DA.boot; puste ostrzeżenie to pusty napis, ścieżka tylko przy ostrzeżeniu', () => {
-    assert.ok(menuCpp.includes('profileWarning:%s,profilePath:%s})')); assert.ok(/const TCHAR\* Warning = !bProfileWarning \? TEXT\(""\) : bProfileBlocked/.test(menuCpp));
+    assert.ok(menuCpp.includes('profileWarning:%s,profilePath:%s,')); assert.ok(/const TCHAR\* Warning = !bProfileWarning \? TEXT\(""\) : bProfileBlocked/.test(menuCpp));
     assert.ok(menuCpp.includes('Nie można odczytać profilu. Plik zachowano, zapis jest zablokowany.') && menuCpp.includes('Nie udało się przenieść profilu. Oryginał zachowano.'));
   });
 });

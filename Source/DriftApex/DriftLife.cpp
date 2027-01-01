@@ -19,6 +19,15 @@ void FDriftLife::Setup(AActor& Owner, const drift::Track& P, World& W, const FDr
 		C->NumCustomDataFloats = 12; C->PerInstanceSMData.SetNum(B.Pool); C->PerInstanceSMCustomData.SetNumZeroed(B.Pool * 12); for (int32 I = B.Pool - 1; I >= 0; I--) { C->PerInstanceSMData[I].Transform = FTransform(FQuat::Identity, FVector(0, 0, -50000), FVector(.001)).ToMatrixWithScale(); Pools[K].Free.Add(I); } C->SetHasPerInstancePrevTransforms(true); C->RegisterComponent(); Owner.AddInstanceComponent(C); Pools[K].C = C;
 	}
 }
+void FDriftLife::RenderMode(bool bPt)
+{
+	for (const FPool& Pool : Pools)
+	{
+		if (!Pool.C) continue;
+		Pool.C->SetEvaluateWorldPositionOffsetInRayTracing(bPt);
+		Pool.C->SetVisibleInRayTracing(bPt);
+	}
+}
 void FDriftLife::Reset() { for (FBeast& B : All) Drop(B); All.Reset(); Cells.Reset(); Queue.Reset(); Last = -1; Cues.Reset(); /* spis przeszkód zostaje: rzeczy wracają dokładnie tam, gdzie stały */ }
 bool FDriftLife::Take(FBeast& B, int32 M) { Drop(B); FPool& P = Pools[M]; if (!P.C || !P.Free.Num()) return false; B.Mesh = M; B.Slot = P.Free.Pop(); B.Was[0] = float(B.Ph); B.Was[1] = float(B.Am); B.Was[2] = float(B.Hd); return true; }
 void FDriftLife::Drop(FBeast& B) { if (B.Slot < 0) return; Pools[B.Mesh].C->Move(B.Slot, FTransform(FQuat::Identity, FVector(0, 0, -50000), FVector(.001)), true); Pools[B.Mesh].Free.Add(B.Slot); B.Slot = -1; }
@@ -217,6 +226,15 @@ void FDriftTraffic::Setup(AActor& Owner, const FString& Folder, TConstArrayView<
 	if (!Kinds.Num()) return; Lamps = Make(TEXT("ul_swiatla_bldg"), Count); if (Lamps) Lamps->SetCastShadow(false);
 	for (int32 N = 0; N < 2; N++) for (int32 L = 0; L < Lanes; L++) for (int32 I = 0; I < PerLane; I++) { FRide Q; Q.Near = N; Q.Lane = L ? 1 : -1; Q.Off = (I + R.range(-.24, .24)) * 2 * Long / PerLane + N * 13; Q.Kind = std::min(Kinds.Num() - 1, int32(R() * Kinds.Num())); while (Kinds[Q.Kind].Used >= Count / 2) Q.Kind = (Q.Kind + 1) % Kinds.Num(); Q.Slot = Kinds[Q.Kind].Used++; const FLinearColor C = Autos[Src[Q.Kind]].Coat[std::min(2, int32(R() * 3))]; const float D[3] = {C.R, C.G, C.B}; Kinds[Q.Kind].Body->SetCustomData(Q.Slot, MakeArrayView(D, 3), false); Rides.Add(Q); }
 	UE_LOG(LogDrift, Display, TEXT("Ruch na wiaduktach: %d wiaduktów, %d rodzajów aut, %d aut w ruchu"), At.Num(), Kinds.Num(), Rides.Num());
+}
+void FDriftTraffic::RenderMode(bool bPt)
+{
+	for (const FKind& Kind : Kinds)
+	{
+		if (Kind.Body) Kind.Body->SetVisibleInRayTracing(bPt);
+		if (Kind.Glass) Kind.Glass->SetVisibleInRayTracing(bPt);
+	}
+	if (Lamps) Lamps->SetVisibleInRayTracing(bPt);
 }
 void FDriftTraffic::Step(double Time, const FVector& Eye)
 {

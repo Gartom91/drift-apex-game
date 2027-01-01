@@ -11,9 +11,20 @@ void FDriftPlants::Write(int32 K, FState& S)
 	const FPlant& P = All[K]; const float L = float(P.H * (P.Kind == Bush ? .32 : P.Kind == Young ? .5 : P.Kind == Dry ? .07 : 1)); const auto F = [](double V) { return float(V); };
 	// układ gry: x w lewo, z do przodu; silnik: X = z, Y = -x
 	const float D[] = {F(S.B.Y), F(-S.B.X), F(S.Sq), F(S.Sh), F(S.Was.Y), F(-S.Was.X), F(S.SqWas), L}; for (int32 J = 0; J < 8; J++) P.C->SetCustomDataValue(P.I, 3 + J, D[J], J == 7 && P.Kind == Tree);
-	if (bRays) { const double A = S.B.Size(); if (A + S.Sq < .01) Poses.Remove(K); else Poses.Add(K, {P.X, P.Z, A < .001 ? FQuat::Identity : FQuat(FVector(-D[1], D[0], 0).GetSafeNormal(), A * (P.Kind == Dry ? 1 : .8)), FMath::Lerp(1., .22 / (.22 + P.H * FMath::Max(.15, FMath::Cos(A))), S.Sq)}); }
+	if (bRays) Lean(K, S.B, S.Sq);
 	else if (P.Kind != Tree) { FTransform T = P.T; S.bFlip = !S.bFlip; if (S.bFlip) T.SetScale3D(T.GetScale3D() * 1.0002); P.C->UpdateInstanceTransform(P.I, T, false, true, false); } // drobna zmiana skali odświeża zapamiętany cień
 	S.Was = S.B; S.SqWas = S.Sq;
+}
+void FDriftPlants::Lean(int32 K, const FVector2d& B, double Sq)
+{
+	const FPlant& P = All[K]; const double A = B.Size(); if (A + Sq < .01) { Poses.Remove(K); return; }
+	Poses.Add(K, {P.X, P.Z, A < .001 ? FQuat::Identity : FQuat(FVector(B.X, B.Y, 0).GetSafeNormal(), A * (P.Kind == Dry ? 1 : .8)), FMath::Lerp(1., .22 / (.22 + P.H * FMath::Max(.15, FMath::Cos(A))), Sq)});
+}
+void FDriftPlants::RenderMode(bool bPathTracing)
+{
+	bRays = bPathTracing; Poses.Reset(); if (!bRays) return;
+	// rośliny, które już leżą, same się nie zgłoszą: ich wychylenie stoi w liczbach zapisanych przy instancji (x = Y, -X układu gry)
+	for (const int32 K : Bent) { const FPlant& P = All[K]; const int32 At = P.I * P.C->NumCustomDataFloats + 3; if (P.C->PerInstanceSMCustomData.IsValidIndex(At + 2)) Lean(K, FVector2d(-P.C->PerInstanceSMCustomData[At + 1], P.C->PerInstanceSMCustomData[At]), P.C->PerInstanceSMCustomData[At + 2]); }
 }
 void FDriftPlants::Shiver(double X, double Z, double K)
 {

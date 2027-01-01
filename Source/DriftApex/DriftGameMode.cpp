@@ -35,6 +35,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -74,12 +75,12 @@ void ADriftGameMode::Light()
 	// słońce, niebo i mgła z motywu trasy: kierunek, barwa i ekspozycja jak w src/world/themes.js
 	UWorld* W = GetWorld(); ADirectionalLight* Sun = W->SpawnActor<ADirectionalLight>(); UDirectionalLightComponent* S = CastChecked<UDirectionalLightComponent>(Sun->GetLightComponent()); S->SetMobility(EComponentMobility::Movable); Sun->SetActorRotation((-Track->SunDir).Rotation()); S->SetIntensity(Track->SunPower * (Track->SunPower < 2 ? 1 : Track->Id == TEXT("frost") ? 1.25f : 1.5f)); /* słońce mocniejsze niż w oryginale, żeby cienie na drodze i ścianach były wyraźne; noc i ulewa bez zmian */ S->SetLightColor(Track->SunColour); S->SetAtmosphereSunLight(false); S->LightSourceAngle = 0.42f; S->DynamicShadowDistanceMovableLight = 30000; S->MarkRenderStateDirty();
 	// niebo: kopuła z obrazem z gry; przy zbieraniu światła otoczenia jej materiał podaje panoramę HDR razem ze światłem półsfery (importer, M_sky)
-	AStaticMeshActor* Dome = W->SpawnActor<AStaticMeshActor>(); UStaticMeshComponent* D = Dome->GetStaticMeshComponent(); D->SetMobility(EComponentMobility::Movable); D->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"))); D->SetMaterial(0, Track->Theme.Material(TEXT("sky"))); D->SetWorldScale3D(FVector(40000)); D->SetCastShadow(false); D->SetCollisionEnabled(ECollisionEnabled::NoCollision); D->SetVisibleInRayTracing(FDriftQuality::PathTracing()); D->bAffectDynamicIndirectLighting = false; D->MarkRenderStateDirty();
+	AStaticMeshActor* Dome = W->SpawnActor<AStaticMeshActor>(); UStaticMeshComponent* D = Dome->GetStaticMeshComponent(); D->SetMobility(EComponentMobility::Movable); D->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"))); D->SetMaterial(0, Track->Theme.Material(TEXT("sky"))); D->SetWorldScale3D(FVector(40000)); D->SetCastShadow(false); D->SetCollisionEnabled(ECollisionEnabled::NoCollision); D->SetVisibleInRayTracing(FDriftQuality::PathTracing()); D->bAffectDynamicIndirectLighting = false; D->MarkRenderStateDirty(); SkyDome = D;
 	ASkyLight* Sky = W->SpawnActor<ASkyLight>(); USkyLightComponent* L = Sky->GetLightComponent(); L->SetMobility(EComponentMobility::Movable); L->bRealTimeCapture = false; L->SourceType = SLS_CapturedScene; L->SkyDistanceThreshold = 1000000; L->bLowerHemisphereIsBlack = false; L->CubemapResolution = 256; L->SetIntensity(Track->Theme.bNight ? 1.f : 1.26f); L->MarkRenderStateDirty(); L->RecaptureSky(); SkyLight = L;
 	// mgła: gęstość z gry jest w podstawie e na metr, silnik liczy w podstawie 2 na 10 m; kolory zmierzone na horyzoncie
 	FString Text; TSharedPtr<FJsonObject> J; FLinearColor Haze = Track->FogColour, Glow = Haze; double Start = 66, Den = 0.0042, Fringe = 0, MistGlow = 0, Streak = 0, Dirt = 0; FVector Vol(4.5, .45, 9000); FColor Alb(225, 230, 240); if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Drift/sky_") + Track->Theme.Id + TEXT(".json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J)) { const auto C = [&J](const TCHAR* N) { const auto& A = J->GetArrayField(N); return FLinearColor(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber()); }; Haze = C(TEXT("haze")); Glow = C(TEXT("hazeSun")); const auto& A = J->GetArrayField(TEXT("fog")); Start = A[0]->AsNumber(); Den = A[1]->AsNumber(); const TArray<TSharedPtr<FJsonValue>>* V = nullptr; if (J->TryGetArrayField(TEXT("vol"), V)) Vol = FVector((*V)[0]->AsNumber(), (*V)[1]->AsNumber(), (*V)[2]->AsNumber()); if (J->TryGetArrayField(TEXT("volCol"), V)) Alb = FColor((*V)[0]->AsNumber(), (*V)[1]->AsNumber(), (*V)[2]->AsNumber()); J->TryGetNumberField(TEXT("fringe"), Fringe); J->TryGetNumberField(TEXT("streak"), Streak); J->TryGetNumberField(TEXT("dirt"), Dirt); J->TryGetNumberField(TEXT("mist"), MistGlow); if (J->TryGetArrayField(TEXT("moon"), V)) { /* barwa nocnego światła z góry i to, jak mocno rozjaśnia mgłę */ S->SetLightColor(FLinearColor((*V)[0]->AsNumber(), (*V)[1]->AsNumber(), (*V)[2]->AsNumber())); S->SetVolumetricScatteringIntensity((*V)[3]->AsNumber()); } } else UE_LOG(LogDrift, Error, TEXT("Brak danych nieba dla trasy %s"), *Track->Id);
 	AExponentialHeightFog* Fog = W->SpawnActor<AExponentialHeightFog>(); UExponentialHeightFogComponent* F = Fog->GetComponent(); F->SetFogDensity(Den / 0.6931472 * 10); F->SetFogHeightFalloff(0.002f); F->SetFogInscatteringColor(Haze); F->SetDirectionalInscatteringColor(Glow - Haze); F->SetDirectionalInscatteringExponent(6); F->SetDirectionalInscatteringStartDistance(Start * 100); F->SetStartDistance(Start * 100); F->SetFogMaxOpacity(1); F->SetFogCutoffDistance(1500000);
-	FDriftGrade::Optics(Streak, Dirt); FDriftGrade::Fringe(Fringe); APostProcessVolume* V = FDriftGrade::Of(Track->Id).Make(W); if (FDriftQuality::PathTracing()) FDriftGrade::Mist(V, Haze, Glow - Haze, Track->SunDir, Den, Start); FDriftQuality::Glow(Track->Theme.bNight); if (!Track->Theme.bNight) return;
+	FDriftGrade::Optics(Streak, Dirt); FDriftGrade::Fringe(Fringe); APostProcessVolume* V = FDriftGrade::Of(Track->Id).Make(W); TrackGrade = V; FDriftGrade::Mist(V, Haze, Glow - Haze, Track->SunDir, Den, Start); FDriftQuality::Glow(Track->Theme.bNight); if (!Track->Theme.bNight) return;
 	// noc w mieście: ponad 300 lamp i szyldów rzuca prawdziwe cienie w stałym czasie, a w wilgotnym powietrzu widać stożki światła
 	FPostProcessSettings& P = V->Settings; P.bOverride_bMegaLights = true; P.bMegaLights = true; F->SetVolumetricFog(true); F->SetVolumetricFogDistance(Vol.Z); F->SetVolumetricFogExtinctionScale(Vol.X); F->SetVolumetricFogScatteringDistribution(Vol.Y); F->SetVolumetricFogAlbedo(Alb); /* wilgotne powietrze rozjaśnione przez miasto: bez tego mgła między lampami jest czarna. Mnożnik zamienia barwę na świecenie, które w głębi dąży do MistGlow·Haze */ if (MistGlow > 0) F->SetVolumetricFogEmissive(Haze * float(MistGlow * 72.1 * Den * Vol.X));
 }
@@ -87,6 +88,7 @@ void ADriftGameMode::Light()
 struct FPagesTag { using T = uint32 Nanite::FStreamingManager::*; friend T Peek(FPagesTag); };
 template <typename Tag, typename Tag::T M> struct TPeek { friend typename Tag::T Peek(Tag) { return M; } };
 template struct TPeek<FPagesTag, &Nanite::FStreamingManager::NumPendingPages>;
+int32 ADriftGameMode::Shapes() { return Nanite::GStreamingManager.*Peek(FPagesTag()); }
 /** Ekran ładowania znika dopiero, gdy nic już nie czeka: shadery, stany potoku, tekstury i kształty drzew. Potem niebo i cienie liczymy od nowa, bo pierwsze powstały z uproszczonych drzew. */
 bool ADriftGameMode::Ready()
 {
@@ -94,7 +96,7 @@ bool ADriftGameMode::Ready()
 #if WITH_EDITOR
 	if (GShaderCompilingManager) Jobs += GShaderCompilingManager->GetNumRemainingJobs();
 #endif
-	const int32 Tex = IStreamingManager::Get().GetNumWantingResources(), Pages = Nanite::GStreamingManager.*Peek(FPagesTag()), Work = Jobs + Tex + Pages; Peak = FMath::Max(Peak, Work); Idle = Work ? 0 : Idle + D; static IConsoleVariable* Redo = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.Cache.ForceInvalidateDirectional"));
+	const int32 Tex = IStreamingManager::Get().GetNumWantingResources(), Pages = Shapes(), Work = Jobs + Tex + Pages; Peak = FMath::Max(Peak, Work); Idle = Work ? 0 : Idle + D; static IConsoleVariable* Redo = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.Cache.ForceInvalidateDirectional"));
 	if (Work && Clock > LoadSay) { LoadSay = Clock + 1; UE_LOG(LogDrift, Display, TEXT("Ładowanie %.1f s: shadery i potoki %d, tekstury %d, kształty %d"), Clock, Jobs, Tex, Pages); }
 	// shadery promieni karta kompiluje przy pierwszym uruchomieniu nawet pół minuty: do startu gra na nie czeka, a dopiero potem dorabia brakujące w tle
 	static IConsoleVariable* Rays = IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.NonBlockingPipelineCreation")); if (Rays && Stage == 0) Rays->Set(0, ECVF_SetByCode);
@@ -103,10 +105,22 @@ bool ADriftGameMode::Ready()
 	const float Want = Stage ? .82f + .18f * float(FMath::Min(1., (Clock - StageAt) / 1.2)) : float(.08 * FMath::Min(1., Clock / 2) + .72 * (Work ? (1 - double(Work) / Peak) * FMath::Min(1., Clock / 4) : FMath::Min(1., Clock / 2))); Told(FMath::FInterpTo(Loaded, Want, float(D), 6), Stage ? TEXT("Światło nieba") : Jobs ? (Waited > 8 ? TEXT("Shadery: przy pierwszym uruchomieniu trwa to dłużej") : TEXT("Shadery")) : Tex ? TEXT("Tekstury") : Room ? TEXT("Garaż") : TEXT("Drzewa i otoczenie"));
 	if (bLate && Stage == 2 && Clock > LateSay) { LateSay = Clock + 60; UE_LOG(LogDrift, Warning, TEXT("Ładowanie przerwane po %.0f s: shadery i potoki %d, tekstury %d, kształty %d"), Clock, Jobs, Tex, Pages); } if (Stage == 2 && Track && Car && Clock > StageAt + .3) { if (Rays) Rays->Set(1, ECVF_SetByCode); if (!Track->Rehearse(Car, 16)) { Hung = Clock; return false; } /* kilka klatek z kabiny: pierwsze przełączenie w czasie jazdy zatrzymywało obraz */ if (Peeked < 14) { if (!Peeked++) { FDriftQuality::Keep(true); CamWas = Car->GetCam(); Car->SetCam(6); Car->Crumple(true); } if (Peeked == 14) { Car->SetCam(CamWas); Car->Crumple(false); } Hung = Clock; return false; } } if (Stage < 2 || Clock <= FMath::Max(StageAt + 1.2, Hung + .5) || (Idle <= .5 && !bLate)) return false; if (Rays) Rays->Set(1, ECVF_SetByCode); return true;
 }
+void ADriftGameMode::UpdateTrackRenderMode(bool bPtChanged)
+{
+	if (!Track) return;
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const FVector Eye = Player && Player->PlayerCameraManager
+		? Player->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	const bool bPt = FDriftQuality::PathTracing();
+	Track->RenderMode(bPt, FDriftQuality::LeafRays(), Eye);
+	if (!bPtChanged) return;
+	if (SkyDome) SkyDome->SetVisibleInRayTracing(bPt);
+	if (TrackGrade) FDriftGrade::RenderMode(TrackGrade, Car && Car->GetCam() < 4, bPt);
+	if (Car) Car->RenderMode(bPt);
+}
 void ADriftGameMode::Tick(float Dt) {
 	// -DriftGpu=12,18: w tych sekundach rozgrzanej gry do dziennika trafia rozpiska pracy karty
 	{ static TArray<FString> At; static bool bRead = false; if (!bRead) { bRead = true; FString S; if (FParse::Value(FCommandLine::Get(), TEXT("DriftGpu="), S, false)) S.ParseIntoArray(At, TEXT(",")); } if (At.Num() && GEngine && GetWorld() && GetWorld()->GetTimeSeconds() > FCString::Atod(*At[0])) { At.RemoveAt(0); GEngine->Exec(GetWorld(), TEXT("r.ProfileGPU.ShowUI 0")); GEngine->Exec(GetWorld(), TEXT("profilegpu")); } }
-	if (Track) Track->Leaves(FDriftQuality::LeafRays());
 	// przycięcia w zwykłej grze trafiają do dziennika z miejscem i winowajcą, żeby dało się je znaleźć po zgłoszeniu gracza
 	if (const double Ms = FApp::GetDeltaTime() * 1000; Ms > 40 && !BenchFor && Car && !Car->bHold && Car->GetRun()) UE_LOG(LogDrift, Display, TEXT("PRZYCIĘCIE %.0f ms w %.1f s: GPU %.1f, gra %.1f, rysowanie %.1f, RHI %.1f, s=%.0f"), Ms, Clock, FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(GRHIThreadTime), Car->GetRun()->sim.s);
 	Super::Tick(Dt); Clock += FApp::GetDeltaTime(); if (Room) { if (Stage < 9 && Ready()) { Stage = 9; Told(1, TEXT("GOTOWE")); UE_LOG(LogDrift, Display, TEXT("Garaż gotowy po %.1f s"), Clock); UDriftMenu::Get(this)->SceneReady(); Room->Preload(); } return; } if (Car && Car->bHold) { if (!Ready()) return; Car->bHold = false; if (UDriftMenu* M = UDriftMenu::Get(this)) { Told(1, TEXT("GOTOWE")); M->SceneReady(); } Car->bCountdown = !BenchFor && !bCheck && !RecN && TourStep <= 0 && !Tries.Num() && !Crashes.Num() && !FParse::Param(FCommandLine::Get(), TEXT("DriftBot")); Car->Countdown(); UE_LOG(LogDrift, Display, TEXT("Start po %.1f s od wczytania sceny"), Clock); Warm += Clock; } if (bReady && bLog && Clock > LogAt) { LogAt = Clock + 0.5; const drift::Run& R = *Car->GetRun(); const drift::Car& C = R.sim.car; UE_LOG(LogDrift, Display, TEXT("STAN t=%.1f v=%.1f km/h bieg=%d s=%.1f d=%.2f względem drogi=%.1f st. gaz=%.2f hamulec=%.2f kierownica=%.2f powroty=%d"), Clock, C.speed * 3.6, C.gear, R.sim.s, R.sim.proj.d, drift::wrapPi(C.yaw - R.sim.proj.h) / drift::kDeg, C.throttle, C.brake, C.steer, R.returns); }
